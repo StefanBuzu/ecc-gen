@@ -201,12 +201,19 @@ class RsDecoder(val code: RsCode) extends Module {
   * The arguments are m (symbol size), t (symbols corrected) and optionally the first root.
   * The files are written to `generated/rs`.
   */
+/** Options for the Verilog generation. */
+object RsVerilog {
+
+  /** firtool options for Verilog that Yosys and other open source tools can read (no local variables in blocks). */
+  val yosysFriendly: Array[String] = Array("--lowering-options=disallowLocalVariables,disallowPackedArrays")
+}
+
 object RsGen extends App {
   val m = if (args.length > 0) args(0).toInt else 4
   val t = if (args.length > 1) args(1).toInt else 2
   val b = if (args.length > 2) args(2).toInt else 1
   val code = RsCode(m, t, b)
   println(code)
-  emitVerilog(new RsEncoder(code), Array("--target-dir", "generated/rs"))
-  emitVerilog(new RsDecoder(code), Array("--target-dir", "generated/rs"))
+  _root_.circt.stage.ChiselStage.emitSystemVerilogFile(new RsEncoder(code), Array("--target-dir", "generated/rs"), RsVerilog.yosysFriendly)
+  _root_.circt.stage.ChiselStage.emitSystemVerilogFile(new RsDecoder(code), Array("--target-dir", "generated/rs"), RsVerilog.yosysFriendly)
 }

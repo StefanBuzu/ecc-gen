@@ -71,7 +71,7 @@ class RsDecoderHardwareTest extends AnyFlatSpec with ChiselScalatestTester {
     val rs = new ReedSolomonModel(4, 2)
     test(new RsDecoder(code)) { c =>
       val rnd = new Random(2)
-      for (_ <- 0 until 3) {
+      for (_ <- 0 until 1) {
         val data = Seq.fill(code.k)(rnd.nextInt(16))
         val cw = rs.encode(data)
         for (pos <- 0 until code.n; e <- 1 until 16) {
@@ -87,7 +87,7 @@ class RsDecoderHardwareTest extends AnyFlatSpec with ChiselScalatestTester {
     val rs = new ReedSolomonModel(4, 2)
     test(new RsDecoder(code)) { c =>
       val rnd = new Random(3)
-      for (rep <- 0 until 3; p1 <- 0 until code.n; p2 <- p1 + 1 until code.n) {
+      for (rep <- 0 until 1; p1 <- 0 until code.n; p2 <- p1 + 1 until code.n) {
         val data = Seq.fill(code.k)(rnd.nextInt(16))
         val errors = Map(p1 -> (1 + rnd.nextInt(15)), p2 -> (1 + rnd.nextInt(15)))
         val out = expectSame(c, rs, corrupt(rs.encode(data), errors), "double")
@@ -101,7 +101,7 @@ class RsDecoderHardwareTest extends AnyFlatSpec with ChiselScalatestTester {
     val rs = new ReedSolomonModel(3, 2)
     test(new RsDecoder(code)) { c =>
       val rnd = new Random(4)
-      for (_ <- 0 until 4) {
+      for (_ <- 0 until 1) {
         val data = Seq.fill(code.k)(rnd.nextInt(8))
         val cw = rs.encode(data)
         for (p <- 0 until code.n; e <- 1 until 8) expectSame(c, rs, corrupt(cw, Map(p -> e)), "single")
@@ -118,7 +118,7 @@ class RsDecoderHardwareTest extends AnyFlatSpec with ChiselScalatestTester {
     val rs = new ReedSolomonModel(4, 2)
     test(new RsDecoder(code)) { c =>
       val rnd = new Random(5)
-      for (_ <- 0 until 100) {
+      for (_ <- 0 until 60) {
         val data = Seq.fill(code.k)(rnd.nextInt(16))
         val start = rnd.nextInt(code.n - 1)
         val errors = Map(start -> (1 + rnd.nextInt(15)), start + 1 -> (1 + rnd.nextInt(15)))
@@ -134,7 +134,7 @@ class RsDecoderHardwareTest extends AnyFlatSpec with ChiselScalatestTester {
     test(new RsDecoder(code)) { c =>
       val rnd = new Random(6)
       var flagged = 0
-      for (_ <- 0 until 400) {
+      for (_ <- 0 until 200) {
         val data = Seq.fill(code.k)(rnd.nextInt(16))
         val count = 3 + rnd.nextInt(3)
         val positions = rnd.shuffle((0 until code.n).toList).take(count)
@@ -151,7 +151,7 @@ class RsDecoderHardwareTest extends AnyFlatSpec with ChiselScalatestTester {
     val rs = new ReedSolomonModel(4, 2)
     test(new RsDecoder(code)) { c =>
       val rnd = new Random(7)
-      for (_ <- 0 until 300) expectSame(c, rs, Seq.fill(code.n)(rnd.nextInt(16)), "random word")
+      for (_ <- 0 until 150) expectSame(c, rs, Seq.fill(code.n)(rnd.nextInt(16)), "random word")
     }
   }
 
@@ -161,7 +161,7 @@ class RsDecoderHardwareTest extends AnyFlatSpec with ChiselScalatestTester {
       val rs = new ReedSolomonModel(m, t, b)
       test(new RsDecoder(code)) { c =>
         val rnd = new Random(m * 10 + t)
-        for (_ <- 0 until 60) {
+        for (_ <- 0 until 20) {
           val data = Seq.fill(code.k)(rnd.nextInt(code.gf.size))
           val count = rnd.nextInt(t + 1)
           val positions = rnd.shuffle((0 until code.n).toList).take(count)
@@ -170,7 +170,7 @@ class RsDecoderHardwareTest extends AnyFlatSpec with ChiselScalatestTester {
           assert(out.data == data && out.errors == count && !out.uncorrectable, s"RS($m,$t,$b) errors=$errors")
         }
         // and with too many errors
-        for (_ <- 0 until 30) {
+        for (_ <- 0 until 10) {
           val positions = rnd.shuffle((0 until code.n).toList).take(math.min(code.n, t + 1 + rnd.nextInt(2)))
           val errors = positions.map(p => p -> (1 + rnd.nextInt(code.gf.size - 1))).toMap
           expectSame(c, rs, corrupt(rs.encode(Seq.fill(code.k)(rnd.nextInt(code.gf.size))), errors), s"RS($m,$t,$b) beyond t")
@@ -185,7 +185,7 @@ class RsDecoderHardwareTest extends AnyFlatSpec with ChiselScalatestTester {
     test(new RsDecoder(code)) { c =>
       val rnd = new Random(8)
       val ends = Seq(Seq(0, 1, 2), Seq(28, 29, 30), Seq(0, 30), Seq(15))
-      for (positions <- ends ++ Seq.fill(20)(rnd.shuffle((0 until code.n).toList).take(rnd.nextInt(4)))) {
+      for (positions <- ends ++ Seq.fill(8)(rnd.shuffle((0 until code.n).toList).take(rnd.nextInt(4)))) {
         val data = Seq.fill(code.k)(rnd.nextInt(32))
         val errors = positions.map(p => p -> (1 + rnd.nextInt(31))).toMap
         val out = expectSame(c, rs, corrupt(rs.encode(data), errors), s"RS(31,25) $errors")

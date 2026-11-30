@@ -22,6 +22,7 @@ code words. Tens of thousands of elements (RS(255,239)) convert quickly, but a b
 """
 import argparse
 import concurrent.futures
+import csv
 import functools
 import html
 import http.server
@@ -130,9 +131,25 @@ class Code:
                     "textOne": self.damaged(sent, 1), "textT": self.damaged(sent, self.t) if self.t > 1 else None,
                     "textMany": self.damaged(sent, self.t + 1)})
 
+        out["synth"] = synthesis_numbers(f"RS({self.n},{self.k})")
+
         # the field, for the small software encoder of the decoder page
         out.update({"exp": self.exp, "log": self.log, "generator": self.generator})
         return out
+
+
+def synthesis_numbers(code_name):
+    """LUT4, flip-flops, Fmax and LUT6 of the encoder and the decoder from results/resources_rs.csv (scripts/synth_rs.py), or None"""
+    csv_file = ROOT / "results" / "resources_rs.csv"
+    if not csv_file.exists():
+        return None
+    found = {}
+    with csv_file.open(newline="") as f:
+        for row in csv.DictReader(f):
+            if row["code"] == code_name:
+                found[row["module"]] = {"lut4": int(row["ice40_lut4"]), "ff": int(row["ice40_ff"]), "lut6": int(row["xc7_lut"]),
+                                        "fmax": float(row["ice40_fmax_mhz"]) if row["ice40_fmax_mhz"] else None}
+    return found or None
 
 
 # ---- tools ----
@@ -193,6 +210,7 @@ def build(codes, plain):
     OUT.mkdir(parents=True, exist_ok=True)
     install_library()
     shutil.copy(HERE / "rs.js", OUT / "rs.js")
+    shutil.copy(HERE / "info.js", OUT / "info.js")
     jobs = []  # (verilog, json, page, title, kind, data file)
     for m, t in codes:
         code = Code(m, t)

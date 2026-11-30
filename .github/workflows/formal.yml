@@ -1,0 +1,16 @@
+name: Formal verification
+# The proofs take a long time, so they are started by hand: Actions, Formal verification, Run workflow
+on: workflow_dispatch
+jobs:
+  formal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: sbt/setup-sbt@v1
+      - run: sudo apt-get update && sudo apt-get install -y z3
+      - run: sbt -Dformal=true test

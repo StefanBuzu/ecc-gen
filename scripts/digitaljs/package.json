@@ -1,0 +1,9 @@
+{
+  "name": "ecc-gen-digitaljs",
+  "private": true,
+  "description": "Shows the generated Verilog as a circuit that can be simulated in the browser (DigitalJS)",
+  "dependencies": {
+    "digitaljs": "^0.14.2",
+    "yosys2digitaljs": "^0.10.3"
+  }
+}

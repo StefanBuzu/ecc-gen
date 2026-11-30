@@ -1,0 +1,62 @@
+# RS(255,239): a text and bytes session of scripts/rs_terminal.sh with the generated hardware, simulated with Verilator 5.048.
+# Started as: scripts/rs_terminal.sh --code 8,8 --verilator --no-color   (commands piped in, 2026-11-30)
+# The text is shortened: only the 16 parity bytes and the 21 bytes of the text are sent, the other 218 data bytes are zeros that are not sent.
+# The wrong symbols were picked at random (flip random). A symbol is one byte, written in hex.
+
+RS(255,239) over GF(2^8), corrects 8 symbols: 239 data symbols, 16 parity symbols, symbols of 8 bits. Building the hardware simulation (Verilator) ...
+Ready. Type help for the commands.
+
+rs> encode text agile hardware design
+text in        agile hardware design
+bytes in       61 67 69 6c 65 20 68 61 72 64 77 61 72 65 20 64 65 73 69 67 6e
+code word out  e1 1b 6c fd 43 9e c6 2b b7 61 32 ce 28 9f e5 8e | 61 67 69 6c 65 20 68 61 72 64 77 61 72 65 20 64 65 73 69 67 6e
+37 symbols are sent: 16 parity + 21 data. The other 218 data symbols are zeros that are not sent (shortened code RS(37,21)).
+orange = 16 parity symbols added, blue = the data, unchanged. out_valid = true
+
+rs> flip random 8
+received word  62 1b 6c fd 43 9e 39 7a 9f 61 32 ce 28 9f e5 8e | 61 67 ca 7c 65 20 68 61 72 37 77 61 72 65 20 64 65 73 69 67 e6
+8 symbol(s) changed compared with the sent word. The code corrects up to 8.
+
+rs> decode
+received word  62 1b 6c fd 43 9e 39 7a 9f 61 32 ce 28 9f e5 8e | 61 67 ca 7c 65 20 68 61 72 37 77 61 72 65 20 64 65 73 69 67 e6
+decoded data   61 67 69 6c 65 20 68 61 72 64 77 61 72 65 20 64 65 73 69 67 6e
+decoded bytes  61 67 69 6c 65 20 68 61 72 64 77 61 72 65 20 64 65 73 69 67 6e
+decoded text   agile hardware design
+result         corrected 8 wrong symbols
+same as sent?  yes, the data is restored
+clock cycles   275 (n + 2t + 4 = 275 for a word with errors, the hardware always decodes all 255 symbols)
+
+rs> flip random 9
+received word  65 97 e4 fd 43 6a c6 2b b7 7f 32 ce 28 9f e5 8e | 61 67 69 6c 65 20 68 61 72 de bb 61 72 65 20 64 c6 73 cc 67 6e
+9 symbol(s) changed compared with the sent word. The code corrects up to 8.
+
+rs> decode
+received word  65 97 e4 fd 43 6a c6 2b b7 7f 32 ce 28 9f e5 8e | 61 67 69 6c 65 20 68 61 72 de bb 61 72 65 20 64 c6 73 cc 67 6e
+received data  61 67 69 6c 65 20 68 61 72 de bb 61 72 65 20 64 c6 73 cc 67 6e
+received bytes 61 67 69 6c 65 20 68 61 72 de bb 61 72 65 20 64 c6 73 cc 67 6e
+received text  agile har..are d.s.gn
+result         UNCORRECTABLE, the data is returned as received
+same as sent?  NO, wrong data
+clock cycles   275 (n + 2t + 4 = 275 for a word with errors, the hardware always decodes all 255 symbols)
+
+rs> encode bytes 48 65 6c 6c 6f
+bytes in       48 65 6c 6c 6f
+code word out  55 2f d6 51 66 9b f2 4f c4 13 de c9 53 fe 3e c7 | 48 65 6c 6c 6f
+21 symbols are sent: 16 parity + 5 data. The other 234 data symbols are zeros that are not sent (shortened code RS(21,5)).
+orange = 16 parity symbols added, blue = the data, unchanged. out_valid = true
+
+rs> flip random 2
+received word  55 2f d6 51 66 9b f2 3e c4 13 de c9 53 fe 3e c7 | 48 65 6c ec 6f
+2 symbol(s) changed compared with the sent word. The code corrects up to 8.
+
+rs> decode
+received word  55 2f d6 51 66 9b f2 3e c4 13 de c9 53 fe 3e c7 | 48 65 6c ec 6f
+decoded data   48 65 6c 6c 6f
+decoded bytes  48 65 6c 6c 6f
+decoded text   Hello
+result         corrected 2 wrong symbols
+same as sent?  yes, the data is restored
+clock cycles   275 (n + 2t + 4 = 275 for a word with errors, the hardware always decodes all 255 symbols)
+
+rs> quit
+

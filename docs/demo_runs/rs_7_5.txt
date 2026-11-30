@@ -1,0 +1,36 @@
+# RS(7,5): a session of scripts/rs_terminal.sh with the generated hardware, simulated with Verilator 5.048.
+# Started as: scripts/rs_terminal.sh --code 3,1 --verilator --no-color   (commands piped in, 2026-11-30)
+# The wrong symbols were picked at random (flip random). A symbol is written in hex.
+
+RS(7,5) over GF(2^3), corrects 1 symbols: 5 data symbols, 2 parity symbols, symbols of 3 bits. Building the hardware simulation (Verilator) ...
+Ready. Type help for the commands.
+
+rs> encode example
+data in        3 2 1 0 7
+code word out  1 0 | 3 2 1 0 7
+orange = 2 parity symbols added, blue = the data, unchanged. out_valid = true
+
+rs> flip random 1
+received word  1 0 | 3 3 1 0 7
+1 symbol(s) changed compared with the code word. The code corrects up to 1.
+
+rs> decode
+received word  1 0 | 3 3 1 0 7
+decoded data   3 2 1 0 7
+result         corrected 1 wrong symbol
+same as sent?  yes, the data is restored
+clock cycles   13 (n + 2t + 4 = 13 for a word with errors)
+
+rs> flip random 2
+received word  1 0 | 0 2 1 6 7
+2 symbol(s) changed compared with the code word. The code corrects up to 1.
+
+rs> decode
+received word  1 0 | 0 2 1 6 7
+decoded data   0 2 1 6 7
+result         UNCORRECTABLE, the data is returned as received
+same as sent?  NO, wrong data
+clock cycles   13 (n + 2t + 4 = 13 for a word with errors)
+
+rs> quit
+

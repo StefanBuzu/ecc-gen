@@ -10,3 +10,4 @@ test_run_dir/
 *.v
 generated/
 __pycache__/
+scripts/digitaljs/node_modules/

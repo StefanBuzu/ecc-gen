@@ -1,0 +1,11 @@
+design,chip,lut4,ff,fmax_mhz,seconds,note
+RsEncoderShell_7_5,iCE40 HX8K,41,59,276.6,2,8 pins
+RsEncoderShell_15_11,iCE40 HX8K,193,166,200.9,3,8 pins
+RsEncoderShell_31_25,iCE40 HX8K,753,437,137.5,12,8 pins
+RsEncoderShell_63_55,iCE40 HX8K,2668,1088,111.0,66,8 pins
+RsEncoderShell_255_239,iCE40 HX8K,32182,5994,,1878,does not fit: 32182 LUT4 > 7680
+RsEncoderShell_255_239,"ECP5 LFE5U-85F (stand-in, not a board we have)",37137,5994,68.8,7812,8 pins
+RsDecoderShell_7_5,iCE40 HX8K,250,130,143.1,5,8 pins
+RsDecoderShell_15_11,iCE40 HX8K,707,320,94.9,10,8 pins
+RsDecoderShell_31_25,iCE40 HX8K,1989,731,74.8,108,8 pins
+RsDecoderShell_63_55,iCE40 HX8K,5295,1668,56.2,1134,8 pins

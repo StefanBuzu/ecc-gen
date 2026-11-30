@@ -1,0 +1,36 @@
+# RS(31,25): a session of scripts/rs_terminal.sh with the generated hardware, simulated with Verilator 5.048.
+# Started as: scripts/rs_terminal.sh --code 5,3 --verilator --no-color   (commands piped in, 2026-11-30)
+# The wrong symbols were picked at random (flip random). A symbol is written in hex.
+
+RS(31,25) over GF(2^5), corrects 3 symbols: 25 data symbols, 6 parity symbols, symbols of 5 bits. Building the hardware simulation (Verilator) ...
+Ready. Type help for the commands.
+
+rs> encode example
+data in        03 0a 11 18 1f 06 0d 14 1b 02 09 10 17 1e 05 0c 13 1a 01 08 0f 16 1d 04 0b
+code word out  11 18 11 05 1c 05 | 03 0a 11 18 1f 06 0d 14 1b 02 09 10 17 1e 05 0c 13 1a 01 08 0f 16 1d 04 0b
+orange = 6 parity symbols added, blue = the data, unchanged. out_valid = true
+
+rs> flip random 3
+received word  11 18 11 05 1c 05 | 03 0a 11 18 1f 06 0d 14 1b 02 02 10 17 1e 01 0c 13 1a 01 08 0f 16 1d 1e 0b
+3 symbol(s) changed compared with the code word. The code corrects up to 3.
+
+rs> decode
+received word  11 18 11 05 1c 05 | 03 0a 11 18 1f 06 0d 14 1b 02 02 10 17 1e 01 0c 13 1a 01 08 0f 16 1d 1e 0b
+decoded data   03 0a 11 18 1f 06 0d 14 1b 02 09 10 17 1e 05 0c 13 1a 01 08 0f 16 1d 04 0b
+result         corrected 3 wrong symbols
+same as sent?  yes, the data is restored
+clock cycles   41 (n + 2t + 4 = 41 for a word with errors)
+
+rs> flip random 4
+received word  11 18 11 05 1c 17 | 03 0a 11 18 1f 06 0d 14 1b 02 09 10 17 1e 05 0c 13 1a 01 19 0f 16 16 04 14
+4 symbol(s) changed compared with the code word. The code corrects up to 3.
+
+rs> decode
+received word  11 18 11 05 1c 17 | 03 0a 11 18 1f 06 0d 14 1b 02 09 10 17 1e 05 0c 13 1a 01 19 0f 16 16 04 14
+decoded data   03 0a 11 18 1f 06 0d 14 1b 02 09 10 17 1e 05 0c 13 1a 01 19 0f 16 16 04 14
+result         UNCORRECTABLE, the data is returned as received
+same as sent?  NO, wrong data
+clock cycles   41 (n + 2t + 4 = 41 for a word with errors)
+
+rs> quit
+

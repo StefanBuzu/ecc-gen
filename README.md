@@ -18,6 +18,7 @@ course (02201) at DTU.
 
 - **Sprint 1 (MVP)**: Hamming single error correction (SEC) for any data width.
 - **Sprint 2**: SECDED (also detects double bit errors) and error outputs.
+- **Sprint 5**: Reed-Solomon, a code that corrects wrong *symbols*, so also bursts of bit errors. See [Reed-Solomon](#reed-solomon).
 
 | Data bits | Check bits | SEC code word | SECDED code word |
 |-----------|------------|---------------|------------------|
@@ -191,6 +192,119 @@ mem.io.rdData                                 // DecodedWord: data, corrected, u
 - `sbt "runMain ecc.EccMemoryGen 64 32"` writes the SEC and the SECDED memory for
   64 words of 32 bits to `generated/memory/`.
 
+## Reed-Solomon
+
+A Hamming code corrects one flipped bit. Real memories and links also lose several
+neighbouring bits at once (a burst, for example from one particle hit or a scratch on
+a disk). A **Reed-Solomon (RS) code** treats the data as *symbols* of `m` bits and
+corrects up to `t` wrong symbols. It does not matter how many of the `m` bits of a
+symbol are wrong, so a burst of bit errors costs only one or two symbols.
+
+The generator takes the symbol size `m` and the number of correctable symbols `t`:
+
+| Code | Symbol | Word | Data | Parity | Corrects |
+|---|---|---|---|---|---|
+| RS(7,3) | 3 bits | 7 symbols | 3 | 4 | 2 symbols |
+| RS(15,11) | 4 bits | 15 symbols | 11 | 4 | 2 symbols, any burst of up to 5 bits |
+| RS(31,25) | 5 bits | 31 symbols | 25 | 6 | 3 symbols |
+| RS(255,239) | 8 bits (bytes) | 255 symbols | 239 | 16 | 8 bytes, the code used in many standards |
+
+```
+sbt "runMain ecc.rs.RsGen 4 2"      # m = 4, t = 2: RS(15,11), writes generated/rs/*.sv
+```
+
+### Encoder
+
+`RsEncoder` takes `k` data symbols and returns the code word of `n = 2^m - 1` symbols (the
+`2t` parity symbols first, then the data). The parity is a linear function of the data
+over GF(2^m), so every parity symbol is an XOR of constant multiples of the data symbols
+(`RsCode.parityMatrix`, computed at elaboration time). It has a ready/valid interface.
+
+### Decoder
+
+`RsDecoder` has a ready/valid interface and decodes one word at a time with a state machine:
+
+| Stage | What it does | Cycles |
+|---|---|---|
+| syndrome | `2t` syndromes `S_j = r(alpha^(b+j))`, from the word register. All zero: the word is clean, done. | 1 |
+| Berlekamp-Massey | finds the error locator polynomial, **inversionless** (no divider), one iteration per cycle | `2t` |
+| omega | error evaluator `Omega(x) = S(x) Lambda(x) mod x^2t` | 1 |
+| Chien + Forney | tries every position, one per cycle. A root of `Lambda` is an error position, its value comes from Forney's formula with one table lookup for the division | `n` |
+| verify | the corrected word must have all syndromes zero and the number of roots must equal the degree of `Lambda`, otherwise the word is reported **uncorrectable** and the data is returned unchanged | 1 |
+
+The latency is about `n + 2t + 4` cycles and the decoder takes the next word when it is idle.
+The output has the corrected `data`, the number of corrected symbols (`errors`) and
+`uncorrectable`. With more than `t` wrong symbols the decoder either notices
+(`uncorrectable`) or, for some patterns, decodes to a different valid code word. No
+Reed-Solomon decoder can avoid that, it is a property of the code.
+
+### Results: resources and speed
+
+The Verilog from `RsSynthGen` goes through Yosys `synth_ice40` (4-input LUTs and flip-flops, Lattice iCE40),
+nextpnr-ice40 (maximum clock, HX8K) and Yosys `synth_xilinx` (LUTs of up to 6 inputs, Xilinx 7 series). No board is
+needed. Run `sbt "Test/runMain ecc.rs.RsSynthGen"` and then `python scripts/synth_rs.py`, the numbers are written to
+[results/resources_rs.csv](results/resources_rs.csv).
+
+| Code | t | Module | LUT4 | FF | Fmax (MHz) | LUT6 |
+|---|---|---|---|---|---|---|
+| RS(7,5) | 1 | encoder | 22 | 22 | 185 | 16 |
+| RS(7,5) | 1 | decoder | 223 | 91 | 135 | 162 |
+| RS(15,11) | 2 | encoder | 132 | 61 | 195 | 101 |
+| RS(15,11) | 2 | decoder | 658 | 212 | 100 | 513 |
+| RS(31,25) | 3 | encoder | 610 | 156 | n/a | 466 |
+| RS(31,25) | 3 | decoder | 1,855 | 447 | n/a | 1,425 |
+| RS(63,55) | 4 | encoder | 2,304 | 379 | n/a | 1,775 |
+| RS(63,55) | 4 | decoder | 4,964 | 955 | n/a | 3,844 |
+| RS(255,239) | 8 | encoder | 29,714 | 2,041 | n/a | 23,829 |
+| RS(255,239) | 8 | decoder | 41,966 | 4,534 | n/a | 34,195 |
+
+* **Fmax is n/a from RS(31,25) up.** Those designs have more ports (the whole code word at once) than the 206 usable pins
+  of the chip, so nextpnr cannot place them. Their LUT and flip-flop counts come from Yosys alone.
+* **RS(255,239) does not fit the iCE40 HX8K** (7,680 logic cells): the decoder needs 41,966 LUT4. It needs a much larger
+  FPGA. The encoder is large because it is a full parity matrix of constant multipliers, with no serial sharing.
+* **Speed, as an estimate.** The RS(15,11) decoder runs at 99.6 MHz and needs about `n + 2t + 4` = 23 clock cycles per
+  word, about 0.23 us, which is on the order of 190 Mbit/s of data for one word at a time. This is derived from the
+  place-and-route clock, not measured on a board. The Chien search is serial (one position per cycle) to save area.
+* **Synthesis time.** The largest decoder took about 6.5 hours in Yosys on a laptop (the Xilinx pass was the slow one).
+* Measured with a script, not estimated: the table is the content of the CSV.
+
+### Demo: bursts
+
+`sbt "Test/runMain ecc.rs.RsDemo"` sends a text through the encoder, a channel that flips a
+burst of neighbouring bits in every word, and the decoder (both the generated hardware,
+simulated). It prints what an unprotected receiver sees and what comes out of the decoder:
+
+```
+Code: RS(15,11) over GF(2^4), corrects 2 symbols. 19 words, 57 bits flipped in bursts.
+
+Sent:                Bits flip. Error correcting codes find them and put them back, even when several in a row are wrong.
+Plain, after channel: Rits flip. Er2or correctinc codes fi?d 4hem ?nd put zhem badk, even w`?n severa? in a ?ow are wsong.
+With RS, decoded:     Bits flip. Error correcting codes find them and put them back, even when several in a row are wrong&
+
+word  1: burst of 2 bit(s) at bit 15, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word  2: burst of 1 bit(s) at bit  4, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  3: burst of 1 bit(s) at bit 34, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  4: burst of 4 bit(s) at bit 11, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word  5: burst of 1 bit(s) at bit 54, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  6: burst of 1 bit(s) at bit 12, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  7: burst of 4 bit(s) at bit 40, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  8: burst of 1 bit(s) at bit 22, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  9: burst of 2 bit(s) at bit 18, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word 10: burst of 3 bit(s) at bit 41, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word 11: burst of 3 bit(s) at bit 52, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word 12: burst of 4 bit(s) at bit  7, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word 13: burst of 4 bit(s) at bit 47, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word 14: burst of 5 bit(s) at bit  8, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word 15: burst of 2 bit(s) at bit 34, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word 16: burst of 4 bit(s) at bit 45, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word 17: burst of 5 bit(s) at bit  3, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word 18: burst of 1 bit(s) at bit 32, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word 19: burst of 9 bit(s) at bit 38, 3 symbol(s) wrong -> corrected 2 symbol(s), data NOT restored
+
+18 of 19 words restored. Every burst of up to 5 bits is corrected, it touches at most 2 symbols.
+1 burst(s) are longer than that and can touch 3 symbols, more than the code can correct. Then the decoder either reports the word as uncorrectable, or, for some patterns, returns a wrong word without a warning. No Reed-Solomon decoder can avoid the second case.
+```
+
 ## Structure
 
 | File | Content |
@@ -199,6 +313,11 @@ mem.io.rdData                                 // DecodedWord: data, corrected, u
 | [Hamming.scala](src/main/scala/ecc/Hamming.scala) | Chisel encoder and decoder generated from the layout, Verilog emitter |
 | [HammingDecoupled.scala](src/main/scala/ecc/HammingDecoupled.scala) | Ready/valid (`DecoupledIO`) wrappers for the encoder and decoder |
 | [HammingTest.scala](src/test/scala/ecc/HammingTest.scala) | Reference model and tests |
+| [rs/GaloisField.scala](src/main/scala/ecc/rs/GaloisField.scala) | GF(2^m) arithmetic (plain Scala), used for constants and the model |
+| [rs/GfHardware.scala](src/main/scala/ecc/rs/GfHardware.scala) | Field multiplier, constant multiplier and inverse as hardware |
+| [rs/RsCode.scala](src/main/scala/ecc/rs/RsCode.scala) | Reed-Solomon code layout: generator polynomial, parity matrix |
+| [rs/RsEncoder.scala](src/main/scala/ecc/rs/RsEncoder.scala) | Reed-Solomon encoder |
+| [rs/RsDecoder.scala](src/main/scala/ecc/rs/RsDecoder.scala) | Reed-Solomon decoder (Berlekamp-Massey, Chien search, Forney), Verilog emitter |
 
 The generator separates *what* the code looks like (`HammingCode`) from the
 hardware that implements it (`HammingEncoder`, `HammingDecoder`).
@@ -268,6 +387,24 @@ python scripts/synth.py        # writes results/resources.csv and prints this ta
   words go through, and each word that comes out is compared with the model in
   order. A lost or a repeated word fails the test, and so does a word that
   changes or disappears while the receiver is not ready.
+- **Reed-Solomon**: a software model ([ReedSolomonModel.scala](src/test/scala/ecc/rs/ReedSolomonModel.scala))
+  does the encoding and decoding in plain Scala. The hardware must give the same data,
+  the same number of corrected symbols and the same `uncorrectable` flag for every word:
+  every single wrong symbol and every pair of positions of RS(15,11), every error pattern
+  of up to 2 symbols for every message of RS(7,3), bursts, random errors for several codes,
+  more errors than the code can fix, and random words that are close to no code word.
+- **Formal verification** with Z3 (as in the week 10 lecture). For **Hamming** it is
+  proved, for every data word and every flip position at once: SEC and SECDED correct every
+  single flipped bit, and SECDED reports every pair of flipped bits as uncorrectable
+  (widths 4, 8, 11, 16, 32 and 64, [HammingFormalTest.scala](src/test/scala/ecc/HammingFormalTest.scala)).
+  For **Reed-Solomon** the properties are written down as proofs in
+  [RsFormalTest.scala](src/test/scala/ecc/rs/RsFormalTest.scala): the field axioms for every operand,
+  that the encoder only outputs code words, and that the decoder corrects any single wrong symbol
+  or any pair of wrong symbols for small codes. **No Reed-Solomon proof has completed yet.** Z3 stopped
+  without an answer on the field axioms and on the encoder, and ran for hours on the others without
+  finishing. Field multiplication is XOR-heavy, which SAT-based solvers handle badly. The Reed-Solomon
+  hardware is verified by the tests against the model above, not by these proofs. The formal tests are
+  not part of the normal test run, start them with `sbt -Dformal=true test` (needs `z3` on the `PATH`).
 - Tests run automatically on every push with GitHub Actions
   ([ci.yml](.github/workflows/ci.yml)).
 

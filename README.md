@@ -328,7 +328,7 @@ clock cycles   41 (n + 2t + 4 = 41 for a word with errors)
 Without `--verilator` the default simulator is used, which is fine up to RS(31,25) and too slow for RS(255,239).
 All five sizes were run this way, with Verilator: the data is restored for `t` wrong symbols at every size, and for `t + 1` the
 decoder either says UNCORRECTABLE or, sometimes, returns wrong data without a warning (RS(15,11) did that with 3 wrong symbols), as
-described above. The simulation of RS(255,239) took about 2.5 minutes to start, almost all of it the C++ compile.
+described above. The simulation of RS(255,239) took about 2.5 minutes to start, almost all of it the C++ compile. The five sessions are saved as text in [docs/demo_runs/](docs/demo_runs).
 
 `RsDemo` is the text version of this: `sbt "Test/runMain ecc.rs.RsDemo --code 8,8 --verilator Hello"` sends a text through
 the encoder, a channel with bursts of flipped bits and the decoder, and prints the sent, damaged and restored text. Bursts of up

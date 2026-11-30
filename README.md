@@ -330,6 +330,30 @@ All five sizes were run this way, with Verilator: the data is restored for `t` w
 decoder either says UNCORRECTABLE or, sometimes, returns wrong data without a warning (RS(15,11) did that with 3 wrong symbols), as
 described above. The simulation of RS(255,239) took about 2.5 minutes to start, almost all of it the C++ compile. The five sessions are saved as text in [docs/demo_runs/](docs/demo_runs).
 
+**Text and bytes, shortened.** `encode text agile hardware design` and `encode bytes 61 67 69 6c 65` take a text or bytes
+instead of symbols. The hardware is not changed: for the encoder the message is padded with zeros to the data symbols of the
+code, and only the parity and the real data are sent (a shortened code). For RS(255,239) the 21 bytes of "agile hardware design"
+become a word of 37 bytes, 16 parity + 21 data, which is the code RS(37,21), and it still corrects up to 8 wrong bytes:
+
+```
+rs> encode text agile hardware design
+text in        agile hardware design
+bytes in       61 67 69 6c 65 20 68 61 72 64 77 61 72 65 20 64 65 73 69 67 6e
+code word out  e1 1b 6c fd 43 9e c6 2b b7 61 32 ce 28 9f e5 8e | 61 67 69 6c 65 20 68 61 72 64 77 61 72 65 20 64 65 73 69 67 6e
+37 symbols are sent: 16 parity + 21 data. The other 218 data symbols are zeros that are not sent (shortened code RS(37,21)).
+rs> flip random 8
+rs> decode
+decoded text   agile hardware design
+result         corrected 8 wrong symbols
+```
+
+`decode` shows the decoded symbols, bytes and text. For the decoder the zeros are put back, so the hardware still decodes all 255
+symbols in 275 cycles. If the decoder "corrects" a symbol in the part that is never sent, that cannot be a real error, and the
+word is reported as UNCORRECTABLE. A text has to fit one word: 41 bytes for RS(63,55), 239 for RS(255,239). The session, with 9
+wrong bytes flagged as UNCORRECTABLE, is saved as [docs/demo_runs/rs_255_239_text.txt](docs/demo_runs/rs_255_239_text.txt).
+The shortening is done around the hardware, a hardware that is shortened itself (fewer positions to search, so faster and smaller)
+is not built.
+
 `RsDemo` is the text version of this: `sbt "Test/runMain ecc.rs.RsDemo --code 8,8 --verilator Hello"` sends a text through
 the encoder, a channel with bursts of flipped bits and the decoder, and prints the sent, damaged and restored text. Bursts of up
 to `(t - 1) * m + 1` bits (57 bits for RS(255,239)) are always corrected, the last word gets a burst that is too long.
@@ -348,9 +372,16 @@ python scripts/digitaljs/build.py --code 3,1 --selftest           # optional: ch
 
 `--code M,T` is the symbol size and the number of correctable symbols (3,1 is RS(7,5), 4,2 is RS(15,11), 5,3 is
 RS(31,25), 8,8 is RS(255,239)), the Verilog of every code must be in `generated/rs`. Every code gets a page for the
-encoder and one for the decoder, for example `http://127.0.0.1:8765/dec_15_11.html`. A page has an input bar with
-example words, buttons that put the word in, pulse the clock and read the outputs from the simulated circuit, and a result
-box. The circuit is in a box that can be resized and scrolled, and the port panel under it shows the real signals.
+encoder and one for the decoder, for example `http://127.0.0.1:8765/dec_15_11.html`. A page has an *Input* selector with
+**Text**, **Bytes (hex)** and **Symbols (hex)**. Text and bytes are shortened as in the terminal, the circuit is not changed. The encoder
+page shows the word to send, parity in orange, with a button that copies it. The decoder page takes a text or bytes, makes the
+code word in software (the encoder circuit is on the other page), damages as many symbols as you choose and decodes with the
+circuit, or in Symbols mode takes a received word you type, a full or a shortened one. Every code has an example text, the longest
+start of "agile hardware design" that fits one word (`a` for RS(7,5), `agile` for RS(15,11)). The buttons put the word in, pulse the
+clock and read the outputs from the simulated circuit. A **Circuit information** panel lists the number of cables, the elements by
+kind (XOR gates, multiplexers, flip-flops and so on), the ports, the bits of state, the code, and the synthesis numbers (LUT4, flip-flops,
+Fmax) from `results/resources_rs.csv`. The circuit is in a box that can be resized and scrolled, and the port panel under it
+shows the real signals.
 
 For RS(7,5) the encoder turns the example data into a code word with two parity symbols in front. The decoder fixes
 one wrong symbol in 13 clock cycles and for RS(15,11) up to two wrong symbols in 23 cycles, which is `n + 2t + 4`. With more
@@ -359,7 +390,8 @@ examples in the browser and compares the circuit with code words that the script
 
 All sizes convert in about a minute together, but drawing takes longer the bigger the circuit is: RS(15,11) in
 seconds, the RS(31,25) decoder (2,453 elements) in about 2 minutes. The RS(255,239) circuits have 44,519 and 55,730
-elements, drawing them in a browser was still not finished after 25 minutes in our tries.
+elements, drawing them in a browser did not finish in 40 minutes in our tries, so text and bytes for that size are done in
+the terminal tool.
 `--plain FILE.sv` builds a viewer without buttons for any other generated Verilog file.
 
 ## Structure

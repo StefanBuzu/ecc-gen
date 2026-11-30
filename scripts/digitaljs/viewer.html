@@ -51,19 +51,39 @@ ports (clock, reset, ready and valid) for you, the port panel at the bottom show
 <div id="iopanel"></div>
 <script>
 const KIND = "{{KIND}}";
+const BIG = 2000; // elements: a bigger circuit is drawn only when you press the button, the drawing blocks the page for minutes
+const pause = (ms) => new Promise((r) => setTimeout(r, ms)); // lets the browser paint a message before the next heavy step
 document.addEventListener("DOMContentLoaded", async () => {
+  const query = new URLSearchParams(location.search);
+  $("#zoombar").hide();
   const json = await (await fetch("{{JSON}}")).json();
+  const elements = Object.keys(json.devices).length;
+  $("#bar").text("Building the circuit model (" + elements.toLocaleString("en-US") + " elements) ...");
+  await pause(50);
   const circuit = new digitaljs.Circuit(json);
   new digitaljs.IOPanelView({ model: circuit, el: $("#iopanel") });
-  const paper = circuit.displayOn($("#paper"));
-  setupZoom(paper);
   circuit.start();
   window.circuit = circuit;
-  const query = new URLSearchParams(location.search);
+  // the drawing is separate from the simulation: the buttons and the port panel work without it
+  const draw = async () => {
+    $("#paper").html('<p style="padding:12px">Drawing the circuit (' + elements.toLocaleString("en-US") + ' elements). The page does not react until it is done, this can take minutes for a big circuit ...</p>');
+    await pause(100);
+    $("#paper").empty();
+    const paper = circuit.displayOn($("#paper"));
+    setupZoom(paper);
+    $("#zoombar").show();
+  };
+  const manual = elements > BIG ? query.get("draw") !== "1" : query.get("draw") === "0";
+  if (manual) {
+    $("#paper").html('<div style="padding:12px"><p>This circuit has <b>' + elements.toLocaleString("en-US") + ' elements</b>. Drawing it blocks the page for a long time, so it is not drawn until you ask. ' +
+      'The simulation (the buttons above and the port panel at the bottom) works without the drawing.</p><button id="drawbtn">Draw the circuit</button></div>');
+    $("#drawbtn").on("click", draw);
+  }
   if (KIND === "plain") {
     $("#bar, #result").hide();
     showInfo(json, circuit, KIND);
     $("#note").text("The generated circuit. Drag the bottom-right corner of the box to resize it, scroll it if the drawing is bigger. Set the inputs in the port panel at the bottom.");
+    if (!manual) { await pause(50); await draw(); }
     return;
   }
   // the example words of this code
@@ -75,6 +95,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   await new Promise((r) => setTimeout(r, 300));
   showInfo(json, circuit, KIND);
   setupUi(KIND);
+  if (!manual) { await pause(50); await draw(); } // the page is usable before the drawing starts
   // for screenshots and tests: ?mode=received|text|bytes|symbols  ?rx=<a word in hex>  ?wrong=<number of wrong symbols>  ?auto=<id of a button to click>
   if (query.get("mode")) $("#mode").val(query.get("mode")).trigger("change");
   if (query.get("rx")) $("#rx").val(query.get("rx"));

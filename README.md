@@ -551,14 +551,22 @@ python scripts/synth.py        # writes results/resources.csv and prints this ta
   proved, for every data word and every flip position at once: SEC and SECDED correct every
   single flipped bit, and SECDED reports every pair of flipped bits as uncorrectable
   (widths 4, 8, 11, 16, 32 and 64, [HammingFormalTest.scala](src/test/scala/ecc/HammingFormalTest.scala)).
-  For **Reed-Solomon** the properties are written down as proofs in
-  [RsFormalTest.scala](src/test/scala/ecc/rs/RsFormalTest.scala): the field axioms for every operand,
-  that the encoder only outputs code words, and that the decoder corrects any single wrong symbol
-  or any pair of wrong symbols for small codes. **No Reed-Solomon proof has completed yet.** Z3 stopped
-  without an answer on the field axioms and on the encoder, and ran for hours on the others without
-  finishing. Field multiplication is XOR-heavy, which SAT-based solvers handle badly. The Reed-Solomon
-  hardware is verified by the tests against the model above, not by these proofs. The formal tests are
-  not part of the normal test run, start them with `sbt -Dformal=true test` (needs `z3` on the `PATH`).
+  For **Reed-Solomon** the proofs are in [RsFormalTest.scala](src/test/scala/ecc/rs/RsFormalTest.scala): the field axioms
+  of the multiplier for every operand, that the encoder only outputs code words, and that the decoder
+  corrects any single wrong symbol or any pair of wrong symbols for small codes.
+  [RsFormalProgress.scala](src/test/scala/ecc/rs/RsFormalProgress.scala) runs them one by one in parallel, with no time
+  limit, and shows what is happening: a line when a proof starts and ends, a status line every 30 seconds with the CPU time
+  of every Z3, and the whole message when a proof stops. The wrapper [scripts/z3_shim.py](scripts/z3_shim.py) goes in front of
+  `z3` and logs every step that is sent to it, every answer and how long it took, the heartbeat, and how Z3 ended.
+  Result of the run (Z3 5.3.3 on Linux, [results/formal_progress.csv](results/formal_progress.csv)):
+  **43 proofs finished and all are proved, none stopped.** They are the multiplier axioms identity, commutative, distributive,
+  inverse and constant multipliers for every operand in GF(2^2) to GF(2^8), the associativity for GF(2^2) to GF(2^7), and that
+  the encoders of RS(7,5) and RS(7,3) only output code words, for every data word. The time of the associativity grows steeply:
+  21 seconds for GF(2^5), 4 minutes for GF(2^6) and 102 minutes for GF(2^7). **Not proved, after more than 2 hours:** the associativity
+  in GF(2^8), the decoders of RS(7,5) and RS(7,3) correcting wrong symbols, and the encoder of RS(15,11). **No decoder proof has finished.**
+  Earlier attempts with Z3 5.1.0 on Windows did not finish the same proofs, why the new run is faster was not investigated.
+  The Reed-Solomon decoder is verified by the tests against the model above, not by proofs. The formal tests are not part of the normal
+  test run, start them with `sbt -Dformal=true "testOnly ecc.rs.FormalProgress*"` (needs `z3` on the `PATH`).
 - Tests run automatically on every push with GitHub Actions
   ([ci.yml](.github/workflows/ci.yml)).
 

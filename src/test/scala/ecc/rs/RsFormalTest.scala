@@ -12,6 +12,7 @@ import org.scalatest.flatspec.AnyFlatSpec
   * multipliers are equal is hard for a SAT solver, associativity of the 8-bit field is the slowest.
   */
 class GfAxiom(m: Int, axiom: String) extends Module {
+  override def desiredName = s"GfAxiom_${m}_$axiom" // the name shows up in the proof logs
   val gf = new GaloisField(m)
   val io = IO(new Bundle {
     val a = Input(UInt(m.W))
@@ -38,6 +39,7 @@ class GfAxiom(m: Int, axiom: String) extends Module {
 
 /** The encoder output is a code word: all syndromes are zero, for every data word. */
 class EncoderOutputIsCodeword(code: RsCode) extends Module {
+  override def desiredName = s"EncoderOutputIsCodeword_${code.n}_${code.k}"
   import code._
   val io = IO(new Bundle {
     val data = Input(Vec(k, UInt(m.W)))
@@ -56,6 +58,7 @@ class EncoderOutputIsCodeword(code: RsCode) extends Module {
 
 /** Any data word, any `errorCount` wrong symbols at any positions with any non-zero error values: the decoder fixes them. */
 class DecoderCorrectsErrors(code: RsCode, errorCount: Int) extends Module {
+  override def desiredName = s"DecoderCorrectsErrors_${code.n}_${code.k}_$errorCount"
   import code._
   val io = IO(new Bundle {
     val data = Input(Vec(k, UInt(m.W)))

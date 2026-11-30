@@ -109,7 +109,7 @@ not several variants.
 - [x] 31 Demo for every size, RS(7,5) to RS(255,239): terminal session (`rs_terminal.sh`) and text demo (`RsDemo`) with Verilator (M)
 - [x] 32 Reed-Solomon memory: stores code words, corrects symbols on read, damage input, scrubbing, 9 tests incl. a random mix against a model (M)
 - [x] 33 UART link: transmitter, receiver and the Reed-Solomon codec behind a serial line, tested with a simulated computer, text and files through it in simulation (L)
-- [ ] 28 Formal proofs for Reed-Solomon: written (`RsFormalTest`), but Z3 has not finished any of them (field axioms, encoder, decoder for RS(7,5) and RS(7,3)). Ideas: split into smaller proofs with a time limit, try another solver (L, not completed)
+- [ ] 28 Formal proofs for Reed-Solomon: 43 proofs are done and proved (field axioms up to GF(2^7) with associativity, GF(2^8) except associativity, the encoders of RS(7,5) and RS(7,3)), see `results/formal_progress.csv`. Not finished after more than 2 hours: GF(2^8) associativity, the decoders of RS(7,5) and RS(7,3), the encoder of RS(15,11) (L, partly done)
 
 **Together:**
 - [ ] 29 Pull requests, review, final slides with the Reed-Solomon results (M)

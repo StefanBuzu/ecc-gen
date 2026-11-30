@@ -380,8 +380,9 @@ circuit, or in Symbols mode takes a received word you type, a full or a shortene
 start of "agile hardware design" that fits one word (`a` for RS(7,5), `agile` for RS(15,11)). The buttons put the word in, pulse the
 clock and read the outputs from the simulated circuit. A **Circuit information** panel lists the number of cables, the elements by
 kind (XOR gates, multiplexers, flip-flops and so on), the ports, the bits of state, the code, and the synthesis numbers (LUT4, flip-flops,
-Fmax) from `results/resources_rs.csv`. The circuit is in a box that can be resized and scrolled, and the port panel under it
-shows the real signals.
+Fmax) from `results/resources_rs.csv`. The circuit is in a box that can be resized and scrolled, with a zoom bar (buttons, a slider,
+"Fit all", "Fit width", "100%", or Ctrl and the mouse wheel). A big circuit starts at no less than 30 %, `?zoom=0.5` in the address sets
+another start zoom. The port panel under the box shows the real signals.
 
 For RS(7,5) the encoder turns the example data into a code word with two parity symbols in front. The decoder fixes
 one wrong symbol in 13 clock cycles and for RS(15,11) up to two wrong symbols in 23 cycles, which is `n + 2t + 4`. With more

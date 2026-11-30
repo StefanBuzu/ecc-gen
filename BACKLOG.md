@@ -105,6 +105,7 @@ not several variants.
 - [x] 25 Resources and speed from Yosys and nextpnr for RS(7,5) to RS(255,239), script with elapsed time and resumable rows (M)
 - [x] 26 Burst demo: a text through the encoder, a noisy channel and the decoder (S)
 - [x] 27 README section for Reed-Solomon with the results and the limits (S)
+- [x] 30 RS(255,239), the biggest code, simulated with Verilator and compared with the model, since the default simulator is too slow for it (M)
 - [ ] 28 Formal proofs for Reed-Solomon: written (`RsFormalTest`), but Z3 has not finished any of them (field axioms, encoder, decoder for RS(7,5) and RS(7,3)). Ideas: split into smaller proofs with a time limit, try another solver (L, not completed)
 
 **Together:**

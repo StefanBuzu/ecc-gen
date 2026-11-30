@@ -422,6 +422,15 @@ python scripts/synth.py        # writes results/resources.csv and prints this ta
   every single wrong symbol and every pair of positions of RS(15,11), every error pattern
   of up to 2 symbols for every message of RS(7,3), bursts, random errors for several codes,
   more errors than the code can fix, and random words that are close to no code word.
+- **Reed-Solomon with Verilator** ([RsVerilatorTest.scala](src/test/scala/ecc/rs/RsVerilatorTest.scala)): Verilator
+  compiles the generated Verilog to C++, which is fast enough to simulate RS(255,239), the biggest code. The default
+  simulator is too slow for that, so the other tests stop at RS(31,25). The test compares the RS(255,239) encoder and decoder
+  with the model: 0 to 8 wrong symbols (all corrected), three bursts of 57 bits (the longest burst that is always
+  corrected), and 9 to 40 wrong symbols (the hardware must do what the model does). It runs in about 2.5 minutes and
+  is skipped when Verilator is not installed. ChiselTest needs Verilator 5.48 or older, 5.50 and newer do not work. On
+  Windows it was run in WSL (Ubuntu 24.04) with Verilator 5.048 built from source. For the big code the build of the generated
+  C++ failed with `fatal error: V..._pch.h.fast: No such file`, GCC did not accept the precompiled header. It was
+  worked around in the installed `verilated.mk` by setting `VK_PCH_I_FAST` and `VK_PCH_I_SLOW` to empty.
 - **Formal verification** with Z3 (as in the week 10 lecture). For **Hamming** it is
   proved, for every data word and every flip position at once: SEC and SECDED correct every
   single flipped bit, and SECDED reports every pair of flipped bits as uncorrectable

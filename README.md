@@ -1,24 +1,33 @@
 # ECC Generator
 
-A Chisel generator for error correcting code (ECC) hardware.
+A Chisel generator for error correcting code (ECC) hardware: **Hamming codes** (SEC and SECDED, for any data width) and
+**Reed-Solomon codes** (any symbol size from 2 to 8 bits and any number of correctable symbols, up to RS(255,239)).
 
 Memories and communication links occasionally flip bits, for example because of
 radiation or noise. An error correcting code adds a few **check bits** to each
 data word, so that a flipped bit can be detected and corrected when the word is
-read back. This is used in server memory (ECC RAM), caches, and space hardware.
+read back. This is used in server memory (ECC RAM), caches, space hardware, CDs, QR codes and storage systems.
 
-Instead of writing the encoder and decoder by hand for one data width, this
-project provides a **generator**: given the data width, it computes the code
-layout and produces the matching encoder and decoder circuits.
+Instead of writing the encoder and decoder by hand for one size, this
+project provides a **generator**: given the data width (Hamming) or the symbol size and the number of
+correctable symbols (Reed-Solomon), it computes the code layout and produces the matching encoder and decoder circuits.
 
 Project for the [Agile Hardware Design](https://github.com/schoeberl/agile-hw)
-course (02201) at DTU.
+course (02201) at DTU. This README is also the project report.
 
 ## Status
 
-- **Sprint 1 (MVP)**: Hamming single error correction (SEC) for any data width.
-- **Sprint 2**: SECDED (also detects double bit errors) and error outputs.
-- **Sprint 5**: Reed-Solomon, a code that corrects wrong *symbols*, so also bursts of bit errors. See [Reed-Solomon](#reed-solomon).
+| Sprint | What | State |
+|---|---|---|
+| 1 (MVP) | Hamming single error correction (SEC) for any data width | done |
+| 2 | SECDED (also detects double bit errors), error outputs | done |
+| 3 and 4 | Ready/valid wrappers, pipeline option, ECC memory, resource and speed measurements, formal proofs of the Hamming code | done |
+| 5 | **Reed-Solomon**: a code that corrects wrong *symbols*, so also bursts of bit errors. Model, encoder, decoder, tests up to RS(255,239), synthesis, demos in the browser and the terminal, a memory and a serial link around the decoder, formal proofs. See [Reed-Solomon](#reed-solomon) | done, with the limits in [Limitations](#limitations-and-what-is-not-done) |
+
+The Hamming generator alone was judged too small for the course, so the last sprint went into one strong algorithm instead of more variants.
+Everything is **simulated and synthesized, nothing runs on an FPGA board yet** (see [Limitations](#limitations-and-what-is-not-done)).
+
+Hamming code words that the generator produces:
 
 | Data bits | Check bits | SEC code word | SECDED code word |
 |-----------|------------|---------------|------------------|
@@ -27,7 +36,7 @@ course (02201) at DTU.
 | 32        | 6          | 38            | 39               |
 | 64        | 7          | 71            | 72               |
 
-See [BACKLOG.md](BACKLOG.md) for planned features.
+See [BACKLOG.md](BACKLOG.md) for the tasks of every sprint.
 
 ## How the Hamming code works
 
@@ -200,14 +209,17 @@ a disk). A **Reed-Solomon (RS) code** treats the data as *symbols* of `m` bits a
 corrects up to `t` wrong symbols. It does not matter how many of the `m` bits of a
 symbol are wrong, so a burst of bit errors costs only one or two symbols.
 
-The generator takes the symbol size `m` and the number of correctable symbols `t`:
+The generator takes the symbol size `m` and the number of correctable symbols `t`. The word has `n = 2^m - 1` symbols, `2t` of
+them parity, `k = n - 2t` data. Every burst of up to `(t - 1) * m + 1` bits touches at most `t` symbols, so it is always corrected.
 
-| Code | Symbol | Word | Data | Parity | Corrects |
-|---|---|---|---|---|---|
-| RS(7,3) | 3 bits | 7 symbols | 3 | 4 | 2 symbols |
-| RS(15,11) | 4 bits | 15 symbols | 11 | 4 | 2 symbols, any burst of up to 5 bits |
-| RS(31,25) | 5 bits | 31 symbols | 25 | 6 | 3 symbols |
-| RS(255,239) | 8 bits (bytes) | 255 symbols | 239 | 16 | 8 bytes, the code used in many standards |
+| Code | Symbol | Word | Data | Parity | Corrects | Burst that is always corrected |
+|---|---|---|---|---|---|---|
+| RS(7,5) | 3 bits | 7 symbols | 5 | 2 | 1 symbol | 1 bit |
+| RS(7,3) | 3 bits | 7 symbols | 3 | 4 | 2 symbols | 4 bits |
+| RS(15,11) | 4 bits | 15 symbols | 11 | 4 | 2 symbols | 5 bits |
+| RS(31,25) | 5 bits | 31 symbols | 25 | 6 | 3 symbols | 11 bits |
+| RS(63,55) | 6 bits | 63 symbols | 55 | 8 | 4 symbols | 19 bits |
+| RS(255,239) | 8 bits (bytes) | 255 symbols | 239 | 16 | 8 bytes | 57 bits, the code used in many standards |
 
 ```
 sbt "runMain ecc.rs.RsGen 4 2"      # m = 4, t = 2: RS(15,11), writes generated/rs/*.sv
@@ -258,8 +270,9 @@ needed. Run `sbt "Test/runMain ecc.rs.RsSynthGen"` and then `python scripts/synt
 | RS(255,239) | 8 | encoder | 29,714 | 2,041 | n/a | 23,829 |
 | RS(255,239) | 8 | decoder | 41,966 | 4,534 | n/a | 34,195 |
 
-* **Fmax is n/a from RS(31,25) up.** Those designs have more ports (the whole code word at once) than the 206 usable pins
-  of the chip, so nextpnr cannot place them. Their LUT and flip-flop counts come from Yosys alone.
+* **Fmax is n/a from RS(31,25) up in this table.** Those designs have more ports (the whole code word at once) than the 206 usable pins
+  of the chip, so nextpnr cannot place them. Their LUT and flip-flop counts come from Yosys alone. The next subsection measures
+  Fmax for them with a serial shell.
 * **RS(255,239) does not fit the iCE40 HX8K** (7,680 logic cells): the decoder needs 41,966 LUT4. It needs a much larger
   FPGA. The encoder is large because it is a full parity matrix of constant multipliers, with no serial sharing.
 * **Speed, as an estimate.** The RS(15,11) decoder runs at 99.6 MHz and needs about `n + 2t + 4` = 23 clock cycles per
@@ -267,6 +280,40 @@ needed. Run `sbt "Test/runMain ecc.rs.RsSynthGen"` and then `python scripts/synt
   place-and-route clock, not measured on a board. The Chien search is serial (one position per cycle) to save area.
 * **Synthesis time.** The largest decoder took about 6.5 hours in Yosys on a laptop (the Xilinx pass was the slow one).
 * Measured with a script, not estimated: the table is the content of the CSV.
+
+### Fmax of the larger codes, through a serial shell
+
+The encoder and decoder have the whole code word on their ports, so from RS(31,25) up the chip has fewer pins than the design has ports.
+`RsEncoderShell` and `RsDecoderShell` ([RsSerialShell.scala](src/main/scala/ecc/rs/RsSerialShell.scala)) put a shift register in front and
+behind the module: the word goes in and the result comes out one bit at a time, so the design has 8 pins (with clock and reset). The path
+through the encoder or decoder is the same, so Fmax is a fair measure, but the shell adds flip-flops, so its LUT4 and FF counts are higher than in the
+table above. `RsUartCodec` (4 pins, 104 clock cycles per bit as for 115200 baud at 12 MHz) is the real top level of the serial link.
+Run `sbt "runMain ecc.rs.RsShellGen"` and then `python scripts/synth_fmax.py` (options `--only` and `--out` start a second run in
+parallel, the big codes take hours). The numbers are in [results/fmax.csv](results/fmax.csv) and [results/fmax_small.csv](results/fmax_small.csv).
+
+| Design | Chip | LUT4 | FF | Fmax (MHz) |
+|---|---|---|---|---|
+| encoder shell RS(7,5) | iCE40 HX8K | 41 | 59 | 277 |
+| encoder shell RS(15,11) | iCE40 HX8K | 193 | 166 | 201 |
+| encoder shell RS(31,25) | iCE40 HX8K | 753 | 437 | 138 |
+| encoder shell RS(63,55) | iCE40 HX8K | 2,668 | 1,088 | 111 |
+| encoder shell RS(255,239) | iCE40 HX8K | - | - | not finished when this was written |
+| decoder shell RS(7,5) | iCE40 HX8K | 250 | 130 | 143 |
+| decoder shell RS(15,11) | iCE40 HX8K | 707 | 320 | 95 |
+| decoder shell RS(31,25) | iCE40 HX8K | 1,989 | 731 | 75 |
+| decoder shell RS(63,55) | iCE40 HX8K | 5,295 | 1,668 | 56 |
+| decoder shell RS(255,239) | iCE40 HX8K | - | - | not finished when this was written |
+| UART codec RS(7,5) | iCE40 HX8K | 414 | 217 | 108 |
+| UART codec RS(15,11) | iCE40 HX8K | 1,039 | 458 | 91 |
+| UART codec RS(31,25) | iCE40 HX8K | 2,868 | 979 | 70 |
+
+* **The chip is an iCE40 HX8K, not the board we would use.** The MAX1000 board has an Intel MAX 10, and the boards of the other groups
+  (Nexys A7, Basys 3, PYNQ-Z2) have Xilinx Artix-7 or Zynq chips. **Artix-7 numbers need Vivado, which is not installed, so they are not measured.**
+  The numbers show how Fmax falls with the size, they are not the Fmax on any of those boards.
+* A design that does not fit the HX8K (7,680 LUT4) would be placed on a larger ECP5 as a stand-in, and the row says so. A row that says
+  "not finished" was still in Yosys or nextpnr when this was written: RS(255,239) is megabytes of Verilog and takes hours.
+* Fmax falls with the size, as the XOR trees and the Berlekamp-Massey datapath grow: the decoder shell goes from 143 MHz (RS(7,5)) to 56 MHz (RS(63,55)).
+  Each value is one place-and-route run with one seed.
 
 ### Demo: bursts
 
@@ -393,9 +440,10 @@ wrong symbols than `t` it returns wrong data without a warning in many cases, as
 examples in the browser and compares the circuit with code words that the script computes itself.
 
 All sizes convert in about a minute together, but drawing takes longer the bigger the circuit is: RS(15,11) in
-seconds, the RS(31,25) decoder (2,453 elements) in about 2 minutes. The RS(255,239) circuits have 44,519 and 55,730
+seconds, the RS(31,25) decoder (2,453 elements) in minutes. The RS(255,239) circuits have 44,519 and 55,730
 elements, drawing them in a browser did not finish in 40 minutes in our tries, so text and bytes for that size are done in
-the terminal tool.
+the terminal tool. Because the drawing blocks the page, a circuit with more than 2,000 elements is only drawn when you press
+**Draw the circuit**, see below.
 `--plain FILE.sv` builds a viewer without buttons for any other generated Verilog file.
 
 ### A system around the decoder, in simulation: a memory and a serial link
@@ -435,10 +483,10 @@ The folder [demos/](demos) has `.bat` files, double-click them or run them in a 
 
 | File | What it starts | Needs |
 |---|---|---|
-| `demos_browser_demo.bat` | the circuits of all five sizes in the browser (DigitalJS), opens RS(15,11). Add `3,1` for RS(7,5) | sbt, Python (`pip install yowasp-yosys`), Node.js |
-| `demos_terminal_demo.bat` | the terminal session: `encode text ...`, `flip random 2`, `decode`. Add `3,1` for RS(7,5) | sbt, JDK 17 |
-| `demos_terminal_rs255_wsl.bat` | the same terminal session for RS(255,239), simulated with Verilator inside WSL | WSL with sbt, JDK 17, Verilator 5.48 or older |
-| `demos_serial_link_demo.bat` | a text over a simulated serial line, damaged and restored (the default text is short, about 2 minutes with the default simulator) | sbt, JDK 17 |
+| `demos\1_browser_demo.bat` | the circuits of all five sizes in the browser (DigitalJS), opens RS(15,11). Add `3,1` for RS(7,5) | sbt, Python (`pip install yowasp-yosys`), Node.js |
+| `demos\2_terminal_demo.bat` | the terminal session: `encode text ...`, `flip random 2`, `decode`. Add `3,1` for RS(7,5) | sbt, JDK 17 |
+| `demos\3_terminal_rs255_wsl.bat` | the same terminal session for RS(255,239), simulated with Verilator inside WSL | WSL with sbt, JDK 17, Verilator 5.48 or older |
+| `demos\4_serial_link_demo.bat` | a text over a simulated serial line, damaged and restored (the default text is short, about 2 minutes with the default simulator) | sbt, JDK 17 |
 
 The first run compiles the project and generates the Verilog, later runs start at once. The browser demo uses the next free port
 if 8765 is taken, and prints the addresses. The bat files call [demos/run_demo.ps1](demos/run_demo.ps1).
@@ -451,9 +499,6 @@ buttons and the port panel) works without the drawing. Add `?draw=1` to the addr
 
 | File | Content |
 |------|---------|
-| [rs/RsMemory.scala](src/main/scala/ecc/rs/RsMemory.scala) | Memory of Reed-Solomon code words: write, read, damage a symbol, optional scrubbing |
-| [Uart.scala](src/main/scala/ecc/Uart.scala), [rs/RsUartCodec.scala](src/main/scala/ecc/rs/RsUartCodec.scala) | UART transmitter and receiver, and the Reed-Solomon codec behind a serial line |
-| [scripts/digitaljs/](scripts/digitaljs) | Circuit viewer for the generated Verilog (DigitalJS): converter, build script, page and buttons |
 | [HammingCode.scala](src/main/scala/ecc/HammingCode.scala) | Code layout (plain Scala): number of check bits, bit positions |
 | [Hamming.scala](src/main/scala/ecc/Hamming.scala) | Chisel encoder and decoder generated from the layout, Verilog emitter |
 | [HammingDecoupled.scala](src/main/scala/ecc/HammingDecoupled.scala) | Ready/valid (`DecoupledIO`) wrappers for the encoder and decoder |
@@ -463,13 +508,23 @@ buttons and the port panel) works without the drawing. Add `?draw=1` to the addr
 | [rs/RsCode.scala](src/main/scala/ecc/rs/RsCode.scala) | Reed-Solomon code layout: generator polynomial, parity matrix |
 | [rs/RsEncoder.scala](src/main/scala/ecc/rs/RsEncoder.scala) | Reed-Solomon encoder |
 | [rs/RsDecoder.scala](src/main/scala/ecc/rs/RsDecoder.scala) | Reed-Solomon decoder (Berlekamp-Massey, Chien search, Forney), Verilog emitter |
+| [EccMemory.scala](src/main/scala/ecc/EccMemory.scala) | Hamming ECC memory |
+| [rs/RsMemory.scala](src/main/scala/ecc/rs/RsMemory.scala) | Memory of Reed-Solomon code words: write, read, damage a symbol, optional scrubbing |
+| [Uart.scala](src/main/scala/ecc/Uart.scala), [rs/RsUartCodec.scala](src/main/scala/ecc/rs/RsUartCodec.scala) | UART transmitter and receiver, and the Reed-Solomon codec behind a serial line |
+| [rs/RsSerialShell.scala](src/main/scala/ecc/rs/RsSerialShell.scala), [rs/RsSynthGen.scala](src/main/scala/ecc/rs/RsSynthGen.scala) | Few-pin wrappers and Verilog generators for the synthesis runs |
+| [ReedSolomonModel.scala](src/test/scala/ecc/rs/ReedSolomonModel.scala) | Software model of the Reed-Solomon code, the reference of all tests |
+| [rs/RsTerminal.scala](src/test/scala/ecc/rs/RsTerminal.scala), [rs/RsDemo.scala](src/test/scala/ecc/rs/RsDemo.scala), [rs/RsUartHost.scala](src/test/scala/ecc/rs/RsUartHost.scala) | The demo programs: terminal session, burst demo, text over the serial line |
+| [scripts/](scripts) | Synthesis scripts (`synth.py`, `synth_rs.py`, `synth_fmax.py`), the terminal launcher, the Z3 wrapper, the circuit viewer in `digitaljs/` |
+| [demos/](demos) | Bat files that start the demos |
+| [results/](results) | The measured numbers as CSV: resources, Fmax, formal proofs |
+| [docs/demo_runs/](docs/demo_runs) | Saved runs of the demos |
 
 The generator separates *what* the code looks like (`HammingCode`) from the
 hardware that implements it (`HammingEncoder`, `HammingDecoder`).
 
-## Results: hardware used and speed
+## Results: Hamming hardware used and speed
 
-How much logic do the encoder and decoder need, and how fast can they run? The
+The Reed-Solomon numbers are in [Reed-Solomon](#results-resources-and-speed). For the Hamming code: how much logic do the encoder and decoder need, and how fast can they run? The
 generated Verilog was synthesized with the open source tools Yosys and
 nextpnr, no board is needed:
 
@@ -567,8 +622,32 @@ python scripts/synth.py        # writes results/resources.csv and prints this ta
   Earlier attempts with Z3 5.1.0 on Windows did not finish the same proofs, why the new run is faster was not investigated.
   The Reed-Solomon decoder is verified by the tests against the model above, not by proofs. The formal tests are not part of the normal
   test run, start them with `sbt -Dformal=true "testOnly ecc.rs.FormalProgress*"` (needs `z3` on the `PATH`).
+- **Around the decoder**: the Reed-Solomon memory has 9 tests (every stored position including the parity, bursts of `t` symbols
+  wherever they start, more than `t` wrong symbols, scrubbing, a random mix of 150 operations against a model), the UART has 4 tests
+  (loopback), and the codec behind the serial line is driven bit by bit by a simulated computer for RS(7,5), RS(15,11) and, with Verilator,
+  RS(31,25) over a damaged channel.
+- **The viewer**: `python scripts/digitaljs/build.py --code M,T --selftest` runs the examples of a code in a headless Chrome or Edge and
+  compares the circuit with code words that the script computes itself.
 - Tests run automatically on every push with GitHub Actions
   ([ci.yml](.github/workflows/ci.yml)).
+
+## Limitations and what is not done
+
+- **No FPGA board.** Everything is simulated (Treadle, Verilator, DigitalJS) and synthesized (Yosys, nextpnr). The Fmax numbers are
+  place-and-route results for an iCE40 HX8K, not measurements on a board, and not for the chips of the boards we could borrow. Artix-7 numbers need
+  Vivado, which is not installed. What a board needs: a top level with a reset and the pin constraints (the UART codec is generated by
+  `RsUartCodecGen`), and a program on the computer that uses the serial port.
+- **The Reed-Solomon decoder is not formally proved.** The 43 finished proofs are about the field arithmetic and the encoders of RS(7,5) and
+  RS(7,3). Z3 gave no answer for the decoders, the encoder of RS(15,11) and the associativity of GF(2^8). The decoder is verified by tests
+  against an independent model, up to RS(255,239) with Verilator.
+- **More than `t` wrong symbols.** Some patterns decode to another valid code word and the decoder returns wrong data without a warning. This is
+  a property of the code. The hardware does exactly what the model does there, which is tested.
+- **Speed and size.** The decoder takes one word at a time and searches serially (one position per cycle): `n + 2t + 4` cycles, 275 for RS(255,239).
+  The RS(255,239) decoder needs 41,966 LUT4 and does not fit the iCE40 HX8K, the encoder is a full parity matrix with 29,714 LUT4.
+- **Shortened codes are done around the hardware.** A decoder that is shortened itself (fewer positions to search) is not built.
+- **Simulation and viewer.** The default simulator is too slow for RS(255,239), so Verilator is needed (built from source in WSL, ChiselTest needs 5.48 or
+  older). A browser cannot draw the RS(255,239) circuits, and circuits of more than 2,000 elements are drawn only on request. The demo launchers
+  (`demos/*.bat`) are for Windows.
 
 ## Team
 
@@ -580,10 +659,15 @@ The development process (Scrum, sprints, tasks per person) is documented in
 
 ## Use of AI
 
-We used Claude (an AI assistant) to help set up the project, implement the MVP
-(generator, reference model and tests), implement the SECDED hardware in
-sprint 2, write documentation, and review pull requests. We reviewed the code,
-ran the tests, and made sure we understand how it works.
+We used Claude (an AI assistant) throughout the project. In sprints 1 and 2 it helped to set up the project, implement the MVP
+(generator, reference model and tests), implement the SECDED hardware, write documentation and review pull requests. In sprint 5 it
+helped with the Reed-Solomon work: the software model, the encoder and decoder, the tests, the synthesis and proof scripts, the demo
+programs, the circuit viewer, the serial link and memory, this documentation and the slides.
+
+We decide what to build and we are responsible for what is in the repository. We did not take its results on trust: the hardware is compared with a
+second implementation of the code in plain Scala, small codes are tested exhaustively, RS(255,239) is simulated with Verilator, and every number in this
+report comes from a script that writes a CSV or a saved run in `docs/demo_runs`, not from an estimate. Where something is not finished
+(the decoder proofs, Fmax of the biggest code, a board) the report says so. We reviewed the code, ran the tests, and made sure we understand how it works.
 
 ## License
 

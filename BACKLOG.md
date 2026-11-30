@@ -110,6 +110,8 @@ not several variants.
 - [x] 32 Reed-Solomon memory: stores code words, corrects symbols on read, damage input, scrubbing, 9 tests incl. a random mix against a model (M)
 - [x] 33 UART link: transmitter, receiver and the Reed-Solomon codec behind a serial line, tested with a simulated computer, text and files through it in simulation (L)
 - [ ] 28 Formal proofs for Reed-Solomon: 43 proofs are done and proved (field axioms up to GF(2^7) with associativity, GF(2^8) except associativity, the encoders of RS(7,5) and RS(7,3)), see `results/formal_progress.csv`. Not finished after more than 2 hours: GF(2^8) associativity, the decoders of RS(7,5) and RS(7,3), the encoder of RS(15,11) (L, partly done)
+- [x] 34 Fmax of the larger codes: encoder and decoder behind a bit-serial shell (8 pins) and the UART codec (4 pins) on an iCE40 HX8K, `scripts/synth_fmax.py`, `results/fmax*.csv`. RS(255,239) is slow in Yosys and was not finished; Artix-7 needs Vivado and is not measured (M, partly done)
+- [x] 35 Demos with one click: bat files in `demos/` for the browser, terminal, RS(255,239) in WSL and serial link demos; the circuit viewer draws circuits of more than 2,000 elements only on request, so RS(31,25) loads at once (M)
 
 **Together:**
 - [ ] 29 Pull requests, review, final slides with the Reed-Solomon results (M)

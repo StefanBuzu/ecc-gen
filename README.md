@@ -206,8 +206,10 @@ mem.io.injectMask := "b0000_0000_0100".U   // flip bit 2 of the code word at add
 
 On the next read of that address the decoder reports `corrected` with the data
 repaired. Two flipped bits give `uncorrectable` with SECDED. A normal write has
-priority if it happens in the same cycle, and it replaces the damaged word with
-a fresh code word.
+priority: while `wrEn` is high **no injection happens in that cycle, not even at
+another address**. A later write replaces a damaged word with a fresh code word.
+Reading does not repair the stored word, so errors injected one after the other
+add up.
 
 ## Structure
 
@@ -289,6 +291,9 @@ python scripts/chart.py        # draws docs/resources.svg from the csv file
   words go through, and each word that comes out is compared with the model in
   order. A lost or a repeated word fails the test, and so does a word that
   changes or disappears while the receiver is not ready.
+- The **ECC memory** is co-simulated (`EccMemoryRandomTest`): 400 cycles of
+  random writes, injections and reads, each read compared with a software memory
+  built on the model. Errors pile up, so words with several flips are covered too.
 - Tests run automatically on every push with GitHub Actions
   ([ci.yml](.github/workflows/ci.yml)).
 

@@ -42,3 +42,4 @@ GF(2^8) inverse,PROVED,49.2
 GF(2^8) distributive,PROVED,73.0
 GF(2^6) associative,PROVED,246.5
 GF(2^7) associative,PROVED,6145.8
+"decoder RS(7,3) 1 wrong symbol(s), 19 cycles",PROVED,15517.4

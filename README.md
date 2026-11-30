@@ -297,7 +297,8 @@ parallel, the big codes take hours). The numbers are in [results/fmax.csv](resul
 | encoder shell RS(15,11) | iCE40 HX8K | 193 | 166 | 201 |
 | encoder shell RS(31,25) | iCE40 HX8K | 753 | 437 | 138 |
 | encoder shell RS(63,55) | iCE40 HX8K | 2,668 | 1,088 | 111 |
-| encoder shell RS(255,239) | iCE40 HX8K | - | - | not finished when this was written |
+| encoder shell RS(255,239) | iCE40 HX8K | 32,182 | 5,994 | does not fit |
+| encoder shell RS(255,239) | ECP5 LFE5U-85F (stand-in, see below) | 37,137 | 5,994 | 69 |
 | decoder shell RS(7,5) | iCE40 HX8K | 250 | 130 | 143 |
 | decoder shell RS(15,11) | iCE40 HX8K | 707 | 320 | 95 |
 | decoder shell RS(31,25) | iCE40 HX8K | 1,989 | 731 | 75 |
@@ -310,16 +311,50 @@ parallel, the big codes take hours). The numbers are in [results/fmax.csv](resul
 * **The chip is an iCE40 HX8K, not the board we would use.** The MAX1000 board has an Intel MAX 10, and the boards of the other groups
   (Nexys A7, Basys 3, PYNQ-Z2) have Xilinx Artix-7 or Zynq chips. **Artix-7 numbers need Vivado, which is not installed, so they are not measured.**
   The numbers show how Fmax falls with the size, they are not the Fmax on any of those boards.
-* A design that does not fit the HX8K (7,680 LUT4) would be placed on a larger ECP5 as a stand-in, and the row says so. A row that says
-  "not finished" was still in Yosys or nextpnr when this was written: RS(255,239) is megabytes of Verilog and takes hours.
+* A design that does not fit the HX8K (7,680 LUT4) is placed on a larger ECP5 (LFE5U-85F) as a stand-in, and the row says so. The RS(255,239) encoder shell
+  needs 32,182 LUT4 and does not fit the iCE40, on the ECP5 it runs at 69 MHz. That is a different chip family, so it is a rough guide to
+  the size and not the Fmax on any board. A row that says "not finished" was still in Yosys or nextpnr when this was written: the RS(255,239) decoder is
+  megabytes of Verilog and takes hours.
 * Fmax falls with the size, as the XOR trees and the Berlekamp-Massey datapath grow: the decoder shell goes from 143 MHz (RS(7,5)) to 56 MHz (RS(63,55)).
   Each value is one place-and-route run with one seed.
+
+### What the demos and measurements need
+
+| Tool | Needed for | Install |
+|---|---|---|
+| JDK 17 and [sbt](https://www.scala-sbt.org/) | everything (generator, tests, terminal and serial link demos) | see Usage |
+| Verilator 5.48 or older | RS(31,25) and bigger in simulation (the default simulator is too slow); the Verilator tests are skipped without it. On Windows it runs in WSL | [docs/verilator.md](docs/verilator.md) |
+| Python 3 with `pip install yowasp-yosys yowasp-nextpnr-ice40` | synthesis and Fmax (`scripts/synth*.py`), the browser demo | pip |
+| `pip install yowasp-nextpnr-ecp5` | only for the larger ECP5 stand-in of `synth_fmax.py` | pip |
+| Node.js | the browser demo (DigitalJS) | nodejs.org |
+| Chrome or Edge | only `--selftest` of the browser demo (headless) | |
+| Z3 on the `PATH` | only the formal proofs (`sbt -Dformal=true ...`) | `winget install z3` or `apt install z3` |
+| WSL | only `demos\3_terminal_rs255_wsl.bat` | `wsl --install` |
+
+### Start the demos with one click (Windows)
+
+The folder [demos/](demos) has `.bat` files, double-click them or run them in a terminal from the repository folder:
+
+| File | What it starts | Needs |
+|---|---|---|
+| `demos\1_browser_demo.bat` | the circuits of all five sizes in the browser (DigitalJS), opens RS(15,11). Add `3,1` for RS(7,5) | sbt, Python (`pip install yowasp-yosys`), Node.js |
+| `demos\2_terminal_demo.bat` | the terminal session: `encode text ...`, `flip random 2`, `decode`. Add `3,1` for RS(7,5) | sbt, JDK 17 |
+| `demos\3_terminal_rs255_wsl.bat` | the same terminal session for RS(255,239), simulated with Verilator inside WSL | WSL with sbt, JDK 17, Verilator 5.48 or older |
+| `demos\4_serial_link_demo.bat` | a text over a simulated serial line, damaged and restored (the default text is short, about 2 minutes with the default simulator) | sbt, JDK 17 |
+
+The first run compiles the project and generates the Verilog, later runs start at once. The browser demo uses the next free port
+if 8765 is taken, and prints the addresses. The bat files call [demos/run_demo.ps1](demos/run_demo.ps1).
+
+A circuit with more than 2,000 elements (the RS(31,25) decoder and everything bigger) is **not drawn automatically**: drawing blocks the
+browser for minutes. The page shows the information panel and the input at once and has a **Draw the circuit** button. The simulation (the
+buttons and the port panel) works without the drawing. Add `?draw=1` to the address to draw it at once, `?draw=0` to never draw.
 
 ### Demo: bursts
 
 `sbt "Test/runMain ecc.rs.RsDemo"` sends a text through the encoder, a channel that flips a
 burst of neighbouring bits in every word, and the decoder (both the generated hardware,
-simulated). It prints what an unprotected receiver sees and what comes out of the decoder:
+simulated). It prints what an unprotected receiver sees and what comes out of the decoder (words 4 to 18 left out here, they
+are the same kind: every burst of up to 5 bits is restored):
 
 ```
 Code: RS(15,11) over GF(2^4), corrects 2 symbols. 19 words, 57 bits flipped in bursts.
@@ -331,21 +366,7 @@ With RS, decoded:     Bits flip. Error correcting codes find them and put them b
 word  1: burst of 2 bit(s) at bit 15, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
 word  2: burst of 1 bit(s) at bit  4, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
 word  3: burst of 1 bit(s) at bit 34, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
-word  4: burst of 4 bit(s) at bit 11, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
-word  5: burst of 1 bit(s) at bit 54, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
-word  6: burst of 1 bit(s) at bit 12, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
-word  7: burst of 4 bit(s) at bit 40, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
-word  8: burst of 1 bit(s) at bit 22, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
-word  9: burst of 2 bit(s) at bit 18, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
-word 10: burst of 3 bit(s) at bit 41, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
-word 11: burst of 3 bit(s) at bit 52, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
-word 12: burst of 4 bit(s) at bit  7, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
-word 13: burst of 4 bit(s) at bit 47, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
-word 14: burst of 5 bit(s) at bit  8, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
-word 15: burst of 2 bit(s) at bit 34, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
-word 16: burst of 4 bit(s) at bit 45, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
-word 17: burst of 5 bit(s) at bit  3, 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
-word 18: burst of 1 bit(s) at bit 32, 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+...
 word 19: burst of 9 bit(s) at bit 38, 3 symbol(s) wrong -> corrected 2 symbol(s), data NOT restored
 
 18 of 19 words restored. Every burst of up to 5 bits is corrected, it touches at most 2 symbols.
@@ -372,15 +393,17 @@ clock cycles   41 (n + 2t + 4 = 41 for a word with errors)
 
 `--code m,t` picks the size: 3,1 is RS(7,5), 4,2 is RS(15,11), 5,3 is RS(31,25), 6,4 is RS(63,55) and 8,8 is RS(255,239).
 `encode` takes `example`, `example2`, `random` or your own symbols, `decode` takes the changed word or a whole word you type.
-Without `--verilator` the default simulator is used, which is fine up to RS(31,25) and too slow for RS(255,239).
-All five sizes were run this way, with Verilator: the data is restored for `t` wrong symbols at every size, and for `t + 1` the
-decoder either says UNCORRECTABLE or, sometimes, returns wrong data without a warning (RS(15,11) did that with 3 wrong symbols), as
-described above. The simulation of RS(255,239) took about 2.5 minutes to start, almost all of it the C++ compile. The five sessions are saved as text in [docs/demo_runs/](docs/demo_runs).
+Without `--verilator` the default simulator is used, which is fine up to RS(31,25) and too slow for RS(255,239) (about 2.5 minutes to
+start with Verilator, almost all of it the C++ compile). All five sizes were run with Verilator: the data is restored for `t` wrong
+symbols at every size, and for `t + 1` the decoder says UNCORRECTABLE or, sometimes, returns wrong data without a warning (RS(15,11) did
+that with 3 wrong symbols). The five sessions are saved as text in [docs/demo_runs/](docs/demo_runs).
 
-**Text and bytes, shortened.** `encode text agile hardware design` and `encode bytes 61 67 69 6c 65` take a text or bytes
-instead of symbols. The hardware is not changed: for the encoder the message is padded with zeros to the data symbols of the
-code, and only the parity and the real data are sent (a shortened code). For RS(255,239) the 21 bytes of "agile hardware design"
-become a word of 37 bytes, 16 parity + 21 data, which is the code RS(37,21), and it still corrects up to 8 wrong bytes:
+### Shortened codes: a text in the same hardware
+
+`encode text agile hardware design` and `encode bytes 61 67 69 6c 65` take a text or bytes instead of symbols. The hardware is not
+changed: for the encoder the message is padded with zeros to the data symbols of the code, and only the parity and the real data are
+sent (a shortened code). For RS(255,239) the 21 bytes of "agile hardware design" become a word of 37 bytes, 16 parity + 21 data,
+which is the code RS(37,21), and it still corrects up to 8 wrong bytes:
 
 ```
 rs> encode text agile hardware design
@@ -408,8 +431,7 @@ to `(t - 1) * m + 1` bits (57 bits for RS(255,239)) are always corrected, the la
 ### Demo: the circuit in the browser (DigitalJS)
 
 The generated Verilog can be shown as a circuit that is simulated in the browser, with the inputs and outputs
-next to it ([DigitalJS](https://github.com/tilk/digitaljs), the same tool as in the MVP demo). It needs Node.js
-and the Yosys of the synthesis flow:
+next to it ([DigitalJS](https://github.com/tilk/digitaljs), the same tool as in the MVP demo):
 
 ```
 sbt "runMain ecc.rs.RsGen 3 1"                                  # Verilog of RS(7,5), in generated/rs
@@ -417,34 +439,28 @@ python scripts/digitaljs/build.py --code 3,1 --code 4,2 --serve   # converts the
 python scripts/digitaljs/build.py --code 3,1 --selftest           # optional: checks the circuits in a headless Chrome or Edge
 ```
 
-`--code M,T` is the symbol size and the number of correctable symbols (3,1 is RS(7,5), 4,2 is RS(15,11), 5,3 is
-RS(31,25), 8,8 is RS(255,239)), the Verilog of every code must be in `generated/rs`. Every code gets a page for the
-encoder and one for the decoder, for example `http://127.0.0.1:8765/dec_15_11.html`. Text and bytes are shortened as in the terminal,
-the circuit is not changed. The **encoder** page has an *Input* selector with Text, Bytes (hex) and Symbols (hex), and a number of
-wrong symbols. It shows the word to send, parity in orange, and with wrong symbols also the damaged word (the wrong symbols in red) and
-the text it now reads as, with a button that copies the word. To decode it, paste that word into the **decoder** page, Input: *Received
-word*, which is the default there: it shows the received word, the text after the wrong symbols (what a receiver without the code would
-read), and the decoded bytes and text. The other two inputs of the decoder page take a text or bytes, make the code word in software
-(the encoder circuit is on the other page), damage as many symbols as you choose and decode with the circuit.
-Every code has an example text, the longest
-start of "agile hardware design" that fits one word (`a` for RS(7,5), `agile` for RS(15,11)). The buttons put the word in, pulse the
-clock and read the outputs from the simulated circuit. A **Circuit information** panel lists the number of cables, the elements by
-kind (XOR gates, multiplexers, flip-flops and so on), the ports, the bits of state, the code, and the synthesis numbers (LUT4, flip-flops,
-Fmax) from `results/resources_rs.csv`. The circuit is in a box that can be resized and scrolled, with a zoom bar (buttons, a slider,
-"Fit all", "Fit width", "100%", or Ctrl and the mouse wheel). A big circuit starts at no less than 30 %, `?zoom=0.5` in the address sets
-another start zoom. The port panel under the box shows the real signals.
+`--code M,T` is the symbol size and the number of correctable symbols (3,1 is RS(7,5), 4,2 is RS(15,11), 5,3 is RS(31,25), 8,8 is
+RS(255,239)), the Verilog of every code must be in `generated/rs`. Every code gets two pages, for example
+`http://127.0.0.1:8765/enc_15_11.html` and `dec_15_11.html`. Both have an *Input* selector (Text, Bytes (hex), Symbols (hex)), shortened as in the
+terminal, and an example text, the longest start of "agile hardware design" that fits one word (`a` for RS(7,5), `agile` for RS(15,11)).
 
-For RS(7,5) the encoder turns the example data into a code word with two parity symbols in front. The decoder fixes
-one wrong symbol in 13 clock cycles and for RS(15,11) up to two wrong symbols in 23 cycles, which is `n + 2t + 4`. With more
+- **Encoder page:** shows the word to send, parity in orange, with a button that copies it. With wrong symbols it also shows the damaged
+  word (the wrong symbols in red) and the text it now reads as.
+- **Decoder page:** the default input is *Received word*: paste the word of the encoder page. It shows the received word, the text after the
+  wrong symbols (what a receiver without the code would read), and the decoded bytes and text. The other two inputs take a text or bytes, make the
+  code word in software (the encoder circuit is on the other page), damage as many symbols as you choose and decode with the circuit.
+- **Circuit information:** the number of cables, the elements by kind (XOR gates, multiplexers, flip-flops and so on), the ports, the bits of state,
+  the code, and the synthesis numbers (LUT4, flip-flops, Fmax) from `results/resources_rs.csv`.
+- **The circuit** is in a box that can be resized and scrolled, with a zoom bar (buttons, a slider, "Fit all", "Fit width", "100%", or Ctrl and the mouse
+  wheel). `?zoom=0.5` in the address sets the start zoom. The port panel under the box shows the real signals. The buttons put the word in, pulse the
+  clock and read the outputs from the simulated circuit.
+
+For RS(7,5) the decoder fixes one wrong symbol in 13 clock cycles, for RS(15,11) up to two in 23, which is `n + 2t + 4`. With more
 wrong symbols than `t` it returns wrong data without a warning in many cases, as described above. The self-test runs the
-examples in the browser and compares the circuit with code words that the script computes itself.
-
-All sizes convert in about a minute together, but drawing takes longer the bigger the circuit is: RS(15,11) in
-seconds, the RS(31,25) decoder (2,453 elements) in minutes. The RS(255,239) circuits have 44,519 and 55,730
-elements, drawing them in a browser did not finish in 40 minutes in our tries, so text and bytes for that size are done in
-the terminal tool. Because the drawing blocks the page, a circuit with more than 2,000 elements is only drawn when you press
-**Draw the circuit**, see below.
-`--plain FILE.sv` builds a viewer without buttons for any other generated Verilog file.
+examples in the browser and compares the circuit with code words that the script computes itself. All sizes convert in about a minute together.
+Drawing takes longer the bigger the circuit is: RS(15,11) in seconds, the RS(31,25) decoder (2,453 elements) in minutes, the RS(255,239) circuits
+(44,519 and 55,730 elements) did not finish in 40 minutes, so that size is done in the terminal tool. A circuit with more than 2,000 elements is
+only drawn when you press **Draw the circuit**, see above. `--plain FILE.sv` builds a viewer without buttons for any other generated Verilog file.
 
 ### A system around the decoder, in simulation: a memory and a serial link
 
@@ -476,24 +492,6 @@ hardware 5 microseconds of it, so the serial line is the limit.
 For a board the same Verilog is generated with `sbt "runMain ecc.rs.RsUartCodecGen 4 2 868"` (m, t and the clock cycles per bit: the
 clock frequency divided by the baud rate). What is still missing for a board is a top-level wrapper with a reset, the pin constraints of the
 board and a program for the computer that uses the serial port.
-
-### Start the demos with one click (Windows)
-
-The folder [demos/](demos) has `.bat` files, double-click them or run them in a terminal from the repository folder:
-
-| File | What it starts | Needs |
-|---|---|---|
-| `demos\1_browser_demo.bat` | the circuits of all five sizes in the browser (DigitalJS), opens RS(15,11). Add `3,1` for RS(7,5) | sbt, Python (`pip install yowasp-yosys`), Node.js |
-| `demos\2_terminal_demo.bat` | the terminal session: `encode text ...`, `flip random 2`, `decode`. Add `3,1` for RS(7,5) | sbt, JDK 17 |
-| `demos\3_terminal_rs255_wsl.bat` | the same terminal session for RS(255,239), simulated with Verilator inside WSL | WSL with sbt, JDK 17, Verilator 5.48 or older |
-| `demos\4_serial_link_demo.bat` | a text over a simulated serial line, damaged and restored (the default text is short, about 2 minutes with the default simulator) | sbt, JDK 17 |
-
-The first run compiles the project and generates the Verilog, later runs start at once. The browser demo uses the next free port
-if 8765 is taken, and prints the addresses. The bat files call [demos/run_demo.ps1](demos/run_demo.ps1).
-
-A circuit with more than 2,000 elements (the RS(31,25) decoder and everything bigger) is **not drawn automatically**: drawing blocks the
-browser for minutes. The page shows the information panel and the input at once and has a **Draw the circuit** button. The simulation (the
-buttons and the port panel) works without the drawing. Add `?draw=1` to the address to draw it at once, `?draw=0` to never draw.
 
 ## Structure
 
@@ -598,30 +596,24 @@ python scripts/synth.py        # writes results/resources.csv and prints this ta
   simulator is too slow for that, so the other tests stop at RS(31,25). The test compares the RS(255,239) encoder and decoder
   with the model: 0 to 8 wrong symbols (all corrected), three bursts of 57 bits (the longest burst that is always
   corrected), and 9 to 40 wrong symbols (the hardware must do what the model does). It runs in about 2.5 minutes and
-  is skipped when Verilator is not installed. ChiselTest needs Verilator 5.48 or older, 5.50 and newer do not work. On
-  Windows it was run in WSL (Ubuntu 24.04) with Verilator 5.048 built from source. For the big code the build of the generated
-  C++ failed with `fatal error: V..._pch.h.fast: No such file`, GCC did not accept the precompiled header. It was
-  worked around in the installed `verilated.mk` by setting `VK_PCH_I_FAST` and `VK_PCH_I_SLOW` to empty.
+  is skipped when Verilator is not installed. ChiselTest needs Verilator 5.48 or older. How it was installed in WSL, and the
+  precompiled-header error that had to be worked around, is in [docs/verilator.md](docs/verilator.md).
 - **Formal verification** with Z3 (as in the week 10 lecture). For **Hamming** it is
   proved, for every data word and every flip position at once: SEC and SECDED correct every
   single flipped bit, and SECDED reports every pair of flipped bits as uncorrectable
   (widths 4, 8, 11, 16, 32 and 64, [HammingFormalTest.scala](src/test/scala/ecc/HammingFormalTest.scala)).
-  For **Reed-Solomon** the proofs are in [RsFormalTest.scala](src/test/scala/ecc/rs/RsFormalTest.scala): the field axioms
-  of the multiplier for every operand, that the encoder only outputs code words, and that the decoder
-  corrects any single wrong symbol or any pair of wrong symbols for small codes.
-  [RsFormalProgress.scala](src/test/scala/ecc/rs/RsFormalProgress.scala) runs them one by one in parallel, with no time
-  limit, and shows what is happening: a line when a proof starts and ends, a status line every 30 seconds with the CPU time
-  of every Z3, and the whole message when a proof stops. The wrapper [scripts/z3_shim.py](scripts/z3_shim.py) goes in front of
-  `z3` and logs every step that is sent to it, every answer and how long it took, the heartbeat, and how Z3 ended.
-  Result of the run (Z3 5.3.3 on Linux, [results/formal_progress.csv](results/formal_progress.csv)):
-  **43 proofs finished and all are proved, none stopped.** They are the multiplier axioms identity, commutative, distributive,
-  inverse and constant multipliers for every operand in GF(2^2) to GF(2^8), the associativity for GF(2^2) to GF(2^7), and that
-  the encoders of RS(7,5) and RS(7,3) only output code words, for every data word. The time of the associativity grows steeply:
-  21 seconds for GF(2^5), 4 minutes for GF(2^6) and 102 minutes for GF(2^7). **Not proved, after more than 2 hours:** the associativity
-  in GF(2^8), the decoders of RS(7,5) and RS(7,3) correcting wrong symbols, and the encoder of RS(15,11). **No decoder proof has finished.**
-  Earlier attempts with Z3 5.1.0 on Windows did not finish the same proofs, why the new run is faster was not investigated.
-  The Reed-Solomon decoder is verified by the tests against the model above, not by proofs. The formal tests are not part of the normal
-  test run, start them with `sbt -Dformal=true "testOnly ecc.rs.FormalProgress*"` (needs `z3` on the `PATH`).
+  For **Reed-Solomon** the proofs are in [RsFormalTest.scala](src/test/scala/ecc/rs/RsFormalTest.scala) and are run one by one, in parallel
+  and with no time limit, by [RsFormalProgress.scala](src/test/scala/ecc/rs/RsFormalProgress.scala): a line when a proof starts and ends and a status line
+  every 30 seconds. [scripts/z3_shim.py](scripts/z3_shim.py) goes in front of `z3` and logs every step that is sent to it and every answer.
+  Result (Z3 5.3.3 on Linux, [results/formal_progress.csv](results/formal_progress.csv)): **44 proofs finished, all proved, none stopped.**
+  - the multiplier axioms identity, commutative, distributive, inverse and constant multipliers for every operand in GF(2^2) to GF(2^8), and the
+    associativity for GF(2^2) to GF(2^7) (21 seconds for GF(2^5), 4 minutes for GF(2^6), 102 minutes for GF(2^7)),
+  - the encoders of RS(7,5) and RS(7,3) only output code words, for every data word,
+  - **the RS(7,3) decoder corrects any single wrong symbol** (4.3 hours).
+
+  **No answer from Z3 after more than 5 hours when this was written:** the associativity in GF(2^8), the RS(7,5) decoder, the RS(7,3) decoder with two
+  wrong symbols, and the encoder of RS(15,11). The bigger decoders are verified by the tests against the model above, not by proofs. The formal tests
+  are not part of the normal test run, start them with `sbt -Dformal=true "testOnly ecc.rs.FormalProgress*"` (needs `z3` on the `PATH`).
 - **Around the decoder**: the Reed-Solomon memory has 9 tests (every stored position including the parity, bursts of `t` symbols
   wherever they start, more than `t` wrong symbols, scrubbing, a random mix of 150 operations against a model), the UART has 4 tests
   (loopback), and the codec behind the serial line is driven bit by bit by a simulated computer for RS(7,5), RS(15,11) and, with Verilator,
@@ -637,9 +629,9 @@ python scripts/synth.py        # writes results/resources.csv and prints this ta
   place-and-route results for an iCE40 HX8K, not measurements on a board, and not for the chips of the boards we could borrow. Artix-7 numbers need
   Vivado, which is not installed. What a board needs: a top level with a reset and the pin constraints (the UART codec is generated by
   `RsUartCodecGen`), and a program on the computer that uses the serial port.
-- **The Reed-Solomon decoder is not formally proved.** The 43 finished proofs are about the field arithmetic and the encoders of RS(7,5) and
-  RS(7,3). Z3 gave no answer for the decoders, the encoder of RS(15,11) and the associativity of GF(2^8). The decoder is verified by tests
-  against an independent model, up to RS(255,239) with Verilator.
+- **The Reed-Solomon decoder is formally proved only in one small case.** The 44 finished proofs are about the field arithmetic, the encoders of RS(7,5)
+  and RS(7,3), and the RS(7,3) decoder with one wrong symbol. Z3 gave no answer for the other decoder proofs, the encoder of RS(15,11) and the
+  associativity of GF(2^8). The decoder is verified by tests against an independent model, up to RS(255,239) with Verilator.
 - **More than `t` wrong symbols.** Some patterns decode to another valid code word and the decoder returns wrong data without a warning. This is
   a property of the code. The hardware does exactly what the model does there, which is tested.
 - **Speed and size.** The decoder takes one word at a time and searches serially (one position per cycle): `n + 2t + 4` cycles, 275 for RS(255,239).

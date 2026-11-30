@@ -189,6 +189,8 @@ object RsTerminal extends App {
   val annotations = if (useVerilator) Seq(VerilatorBackendAnnotation) else Seq()
   RawTester.test(new RsPair(code), annotations) { c =>
     println("Ready. Type help for the commands.\n")
+    // anything typed while the simulation was still being built is thrown away, it would be glued to the first command
+    if (interactive) while (System.in.available() > 0) System.in.read()
     var go = true
     for (cmd <- commands if go) { println("rs> " + cmd); go = run(c, cmd); println() }
     if (commands.isEmpty) {

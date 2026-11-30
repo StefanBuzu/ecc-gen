@@ -395,10 +395,43 @@ elements, drawing them in a browser did not finish in 40 minutes in our tries, s
 the terminal tool.
 `--plain FILE.sv` builds a viewer without buttons for any other generated Verilog file.
 
+### A system around the decoder, in simulation: a memory and a serial link
+
+The decoder is more than a block that tests drive. Two pieces of system are built around it and tested in simulation. There is no
+board yet, so this is not running on an FPGA.
+
+**Reed-Solomon memory** ([RsMemory.scala](src/main/scala/ecc/rs/RsMemory.scala)): like the Hamming `EccMemory`, but every word is stored
+as a Reed-Solomon code word. A burst of flipped bits damages only a few symbols, and up to `t` wrong symbols of a stored word are
+corrected on read. The decoder takes `n + 2t + 4` cycles, so the interface is ready/valid, one operation at a time: `write`, `read`
+(data, number of corrected symbols, `uncorrectable`) and `inject`, which damages one stored symbol. With `scrub` the corrected word is
+written back after a read, so wrong symbols do not add up. [RsMemoryTest.scala](src/test/scala/ecc/rs/RsMemoryTest.scala) has 9 tests: every
+position of the stored word including the parity, bursts of `t` symbols wherever they start, more than `t` wrong symbols (the memory must do what
+the model does), scrubbing, and a random mix of 150 writes, damages and reads against a software model of the memory.
+
+**UART link** ([Uart.scala](src/main/scala/ecc/Uart.scala), [RsUartCodec.scala](src/main/scala/ecc/rs/RsUartCodec.scala)): the encoder and the
+decoder behind a serial line (8N1, any speed). Every byte is one symbol. The commands are `I` (answers m, t, n and k), `E` and the `k` data
+symbols (answers the `n` symbols of the code word, parity first) and `D` and `n` symbols (answers one status byte, the number of corrected
+symbols with bit 7 set if the word is uncorrectable, and the `k` data symbols). Text, files and shortened words are the job of the program on
+the computer, the hardware always gets whole words. The tests drive the `rx` and `tx` pins bit by bit with a simulated computer
+([SerialHost.scala](src/test/scala/ecc/rs/SerialHost.scala)) and compare with the model, for RS(7,5), RS(15,11) and, with Verilator, RS(31,25)
+with a damaged channel.
+
+`RsUartHost` is that program: `sbt "Test/runMain ecc.rs.RsUartHost --code 4,2 --cpb 868 --verilator"` sends a text (or `--file`) over the
+simulated line, shortens every word, damages it with a burst, sends it back and writes down what comes out. 868 clock cycles per bit is a
+real link, 115200 baud with a 100 MHz clock. For RS(15,11) a text of 116 bytes took 22 words and 1,215 bytes on the line: 21 of 22 words
+were restored, the last one had a burst that was too long and was flagged. At 115200 baud the line needs 105 ms for that and the
+hardware 5 microseconds of it, so the serial line is the limit.
+
+For a board the same Verilog is generated with `sbt "runMain ecc.rs.RsUartCodecGen 4 2 868"` (m, t and the clock cycles per bit: the
+clock frequency divided by the baud rate). What is still missing for a board is a top-level wrapper with a reset, the pin constraints of the
+board and a program for the computer that uses the serial port.
+
 ## Structure
 
 | File | Content |
 |------|---------|
+| [rs/RsMemory.scala](src/main/scala/ecc/rs/RsMemory.scala) | Memory of Reed-Solomon code words: write, read, damage a symbol, optional scrubbing |
+| [Uart.scala](src/main/scala/ecc/Uart.scala), [rs/RsUartCodec.scala](src/main/scala/ecc/rs/RsUartCodec.scala) | UART transmitter and receiver, and the Reed-Solomon codec behind a serial line |
 | [scripts/digitaljs/](scripts/digitaljs) | Circuit viewer for the generated Verilog (DigitalJS): converter, build script, page and buttons |
 | [HammingCode.scala](src/main/scala/ecc/HammingCode.scala) | Code layout (plain Scala): number of check bits, bit positions |
 | [Hamming.scala](src/main/scala/ecc/Hamming.scala) | Chisel encoder and decoder generated from the layout, Verilog emitter |

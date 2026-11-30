@@ -1,0 +1,35 @@
+# RS(15,11) behind a UART: a text goes over a simulated serial line to the generated hardware, is damaged on the way and comes back.
+# Run as: sbt "Test/runMain ecc.rs.RsUartHost --code 4,2 --cpb 868 --verilator"   (2026-11-30, Verilator 5.048)
+# 868 clock cycles per bit is a real link: 115200 baud at a 100 MHz clock. The bursts are random (seed 7).
+
+RS(15,11) over GF(2^4), corrects 2 symbols behind a UART (868 clock cycles per bit), 116 bytes = 22 words. Building the hardware simulation (Verilator) ...
+the hardware says: m = 4, t = 2, n = 15, k = 11
+simulation of RS(15,11) over GF(2^4), corrects 2 symbols over a serial line took 19 s
+Sent:                 Agile hardware design: a text goes over a serial line to a Reed-Solomon codec, is damaged on the way and comes back.
+Plain, after channel: Qgile hardwar% design: a taxt goes o?er`a se?ial link to a Ueed-Solomg? codec, ?s dama?ed on thd way,Qnd&comes!back-
+With RS, restored:    Agile hardware design: a text goes over a serial line to a Reed-Solomon codec, is damaged on the way and comes back-
+word   1:  11 data symbols, burst of   2 bit(s), 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word   2:  11 data symbols, burst of   1 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word   3:  11 data symbols, burst of   1 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word   4:  11 data symbols, burst of   4 bit(s), 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word   5:  11 data symbols, burst of   1 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word   6:  11 data symbols, burst of   1 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word   7:  11 data symbols, burst of   4 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word   8:  11 data symbols, burst of   1 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word   9:  11 data symbols, burst of   2 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  10:  11 data symbols, burst of   3 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  11:  11 data symbols, burst of   3 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  12:  11 data symbols, burst of   4 bit(s), 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word  13:  11 data symbols, burst of   4 bit(s), 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word  14:  11 data symbols, burst of   5 bit(s), 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word  15:  11 data symbols, burst of   2 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  16:  11 data symbols, burst of   4 bit(s), 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word  17:  11 data symbols, burst of   5 bit(s), 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word  18:  11 data symbols, burst of   1 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  19:  11 data symbols, burst of   4 bit(s), 2 symbol(s) wrong -> corrected 2 symbol(s), data restored
+word  20:  11 data symbols, burst of   2 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  21:  11 data symbols, burst of   1 bit(s), 1 symbol(s) wrong -> corrected 1 symbol(s), data restored
+word  22:   1 data symbols, burst of   9 bit(s), 3 symbol(s) wrong -> UNCORRECTABLE, flagged, data NOT restored
+21 of 22 words restored, 1 bytes differ from what was sent.
+64 bits were flipped in bursts, a burst of up to 5 bit(s) is always corrected.
+On the line: 1215 bytes, 12150 bits. At 115200 baud that is 105 ms, the hardware itself needs 0.005 ms of that at 100 MHz (n + 2t + 4 = 23 cycles per word). The line is the limit.

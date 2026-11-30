@@ -305,10 +305,33 @@ word 19: burst of 9 bit(s) at bit 38, 3 symbol(s) wrong -> corrected 2 symbol(s)
 1 burst(s) are longer than that and can touch 3 symbols, more than the code can correct. Then the decoder either reports the word as uncorrectable, or, for some patterns, returns a wrong word without a warning. No Reed-Solomon decoder can avoid the second case.
 ```
 
+### Demo: the circuit in the browser (DigitalJS)
+
+The generated Verilog can be shown as a circuit that is simulated in the browser, with the inputs and outputs
+next to it ([DigitalJS](https://github.com/tilk/digitaljs), the same tool as in the MVP demo). It needs Node.js
+and the Yosys of the synthesis flow:
+
+```
+sbt "runMain ecc.rs.RsGen 3 1"                # Verilog of the RS(7,5) encoder and decoder, in generated/rs
+python scripts/digitaljs/build.py --serve     # converts it and starts a web server on http://127.0.0.1:8765
+python scripts/digitaljs/build.py --selftest  # optional: checks the circuits in a headless Chrome or Edge
+```
+
+Open `http://127.0.0.1:8765/enc75.html` or `dec75.html`. The buttons put a word in, pulse the clock and
+read the outputs from the simulated circuit, the box with the circuit can be resized and the port panel under it shows
+the real signals. The encoder turns `1 2 3 4 5` into `6 4 1 2 3 4 5`. The decoder fixes one wrong symbol in 13 clock cycles,
+`n + 2t + 4`. With two wrong symbols, more than RS(7,5) can fix, it returns wrong data without a warning, as described above.
+The self-test runs the examples in the browser and compares the circuit with code words that the script computes itself.
+
+The buttons exist for RS(7,5), the smallest code. `--plain FILE.sv` builds a viewer without buttons for any other generated
+file. The RS(255,239) circuits have tens of thousands of elements: they convert in about half a minute, but drawing them in a
+browser was still not finished after 25 minutes in our tries.
+
 ## Structure
 
 | File | Content |
 |------|---------|
+| [scripts/digitaljs/](scripts/digitaljs) | Circuit viewer for the generated Verilog (DigitalJS): converter, build script, page and buttons |
 | [HammingCode.scala](src/main/scala/ecc/HammingCode.scala) | Code layout (plain Scala): number of check bits, bit positions |
 | [Hamming.scala](src/main/scala/ecc/Hamming.scala) | Chisel encoder and decoder generated from the layout, Verilog emitter |
 | [HammingDecoupled.scala](src/main/scala/ecc/HammingDecoupled.scala) | Ready/valid (`DecoupledIO`) wrappers for the encoder and decoder |

@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""Shows the generated Reed-Solomon hardware as a circuit you can simulate in the browser (DigitalJS).
+"""Shows the generated Reed-Solomon hardware as circuits you can simulate in the browser (DigitalJS).
 
-    sbt "runMain ecc.rs.RsGen 3 1"           # writes generated/rs/RsEncoder_7_5.sv and RsDecoder_7_5.sv
-    python scripts/digitaljs/build.py --serve  # builds generated/digitaljs and serves it on http://127.0.0.1:8765
+    sbt "runMain ecc.rs.RsGen 3 1"             # writes generated/rs/RsEncoder_7_5.sv and RsDecoder_7_5.sv
+    python scripts/digitaljs/build.py --serve   # builds generated/digitaljs and serves it on http://127.0.0.1:8765
 
 Needs Node.js (with npm), and Yosys on the PATH or the pip package yowasp-yosys (the same as scripts/synth.py).
 The first run installs DigitalJS with `npm install` into scripts/digitaljs/node_modules.
 
 Options:
+  --code M,T       a code to build, as symbol size m and correctable symbols t: 3,1 is RS(7,5), 4,2 is RS(15,11),
+                   5,3 is RS(31,25), 8,8 is RS(255,239). Can be repeated, default is 3,1. The Verilog of every code
+                   must be in generated/rs (sbt "runMain ecc.rs.RsGen M T")
   --serve          start a web server for generated/digitaljs and print the addresses (stop it with Ctrl+C)
   --selftest       run the examples in a headless Chrome and check the circuit outputs (needs Chrome or Edge)
   --plain FILE.sv  also build a plain viewer (circuit and ports, no buttons) for any generated Verilog file
   --port N         port of the web server, default 8765
 
-The pages with buttons are for RS(7,5), the smallest code (symbols of 3 bits, 5 data symbols). Bigger codes work as a
-plain viewer, but with tens of thousands of elements (RS(255,239)) the browser needs very long to draw them.
-The example words below are computed here, and --selftest checks that the circuit gives the same code words.
+Every code gets two pages, enc_N_K.html and dec_N_K.html, with an input bar, example words (a clean word and words with
+wrong symbols) and a result box. The example words are computed here, and --selftest checks that the circuit gives the same
+code words. Tens of thousands of elements (RS(255,239)) convert quickly, but a browser needs very long to draw them.
 """
 import argparse
 import concurrent.futures
@@ -38,73 +41,79 @@ ROOT = HERE.parent.parent
 VERILOG = ROOT / "generated" / "rs"
 OUT = ROOT / "generated" / "digitaljs"
 
-
-# ---- the code RS(7,5): GF(2^3), x^3 + x + 1, first root alpha^1, parity first and then the data (as RsEncoder) ----
-M, N, T, FIRST_ROOT, POLY = 3, 7, 1, 1, 0b1011
-
-
-def field():
-    exp, log, x = [0] * (2 * N), [0] * (N + 1), 1
-    for i in range(N):
-        exp[i], log[x] = x, i
-        x <<= 1
-        if x >> M:
-            x ^= POLY
-    for i in range(N, 2 * N):
-        exp[i] = exp[i - N]
-    return exp, log
+# primitive polynomials, the same as GaloisField.primitivePolynomials
+PRIMITIVE = {2: 0x7, 3: 0xB, 4: 0x13, 5: 0x25, 6: 0x43, 7: 0x89, 8: 0x11D}
 
 
-EXP, LOG = field()
+class Code:
+    """RS(n,k) over GF(2^m), first root alpha^1, parity first and then the data (as RsEncoder)"""
 
+    def __init__(self, m, t, first_root=1):
+        self.m, self.t, self.first_root = m, t, first_root
+        self.n, self.size = 2 ** m - 1, 2 ** m
+        self.k = self.n - 2 * t
+        self.exp, self.log = [0] * (2 * self.n), [0] * self.size
+        x = 1
+        for i in range(self.n):
+            self.exp[i], self.log[x] = x, i
+            x <<= 1
+            if x >> m:
+                x ^= PRIMITIVE[m]
+        for i in range(self.n, 2 * self.n):
+            self.exp[i] = self.exp[i - self.n]
+        self.generator = self._generator()
 
-def mul(a, b):
-    return 0 if a == 0 or b == 0 else EXP[LOG[a] + LOG[b]]
+    def mul(self, a, b):
+        return 0 if a == 0 or b == 0 else self.exp[self.log[a] + self.log[b]]
 
+    def _generator(self):
+        g = [1]  # lowest coefficient first, product of (x + alpha^j) for the 2t roots
+        for j in range(self.first_root, self.first_root + 2 * self.t):
+            r = [0] * (len(g) + 1)
+            for i, c in enumerate(g):
+                r[i + 1] ^= c
+                r[i] ^= self.mul(c, self.exp[j])
+            g = r
+        return g
 
-def generator():
-    g = [1]  # lowest coefficient first, product of (x + alpha^j) for the 2t roots
-    for j in range(FIRST_ROOT, FIRST_ROOT + 2 * T):
-        r = [0] * (len(g) + 1)
-        for i, c in enumerate(g):
-            r[i + 1] ^= c
-            r[i] ^= mul(c, EXP[j])
-        g = r
-    return g
+    def encode(self, data):
+        p = 2 * self.t
+        rem = [0] * p + list(data)  # x^(2t) * d(x), then the remainder after division by g(x)
+        for i in range(len(rem) - 1, p - 1, -1):
+            c = rem[i]
+            if c:
+                for j in range(p + 1):
+                    rem[i - p + j] ^= self.mul(c, self.generator[j])
+        return rem[:p] + list(data)
 
+    def syndromes(self, word):
+        out = []
+        for j in range(self.first_root, self.first_root + 2 * self.t):
+            s = 0
+            for i, c in enumerate(word):
+                s ^= self.mul(c, self.exp[(j * i) % self.n])
+            out.append(s)
+        return out
 
-def encode(data):
-    p, g = 2 * T, generator()
-    rem = [0] * p + list(data)  # x^(2t) * d(x), then the remainder after division by g(x)
-    for i in range(len(rem) - 1, p - 1, -1):
-        c = rem[i]
-        if c:
-            for j in range(p + 1):
-                rem[i - p + j] ^= mul(c, g[j])
-    return rem[:p] + list(data)
+    def damaged(self, word, count):
+        """count wrong symbols, spread over the word, with values that are not zero"""
+        positions = [(self.n * (j + 1)) // (count + 1) for j in range(count)]
+        assert len(set(positions)) == count
+        out = list(word)
+        for j, p in enumerate(positions):
+            out[p] ^= (j * 5 + 3) % (self.size - 1) + 1
+        return {"received": out, "positions": positions}
 
-
-def syndromes(word):
-    out = []
-    for j in range(FIRST_ROOT, FIRST_ROOT + 2 * T):
-        s = 0
-        for i, c in enumerate(word):
-            s ^= mul(c, EXP[(j * i) % N])
-        out.append(s)
-    return out
-
-
-def presets():
-    data, data2 = [1, 2, 3, 4, 5], [7, 0, 6, 1, 2]
-    cw, cw2 = encode(data), encode(data2)
-    assert syndromes(cw) == [0, 0] and syndromes(cw2) == [0, 0], "the example code words are not code words"
-    one = list(cw)
-    one[4] ^= 5  # one wrong symbol, the decoder can fix it
-    two = list(cw)
-    two[1] ^= 3  # two wrong symbols, more than RS(7,5) can fix
-    two[5] ^= 6
-    return {"data": data, "codeword": cw, "oneError": {"received": one, "errorPos": 4}, "twoErrors": {"received": two},
-            "data2": data2, "codeword2": cw2}
+    def presets(self):
+        data = [(7 * i + 3) % self.size for i in range(self.k)]
+        data2 = [(13 * i + i * i + 5) % self.size for i in range(self.k)]
+        cw, cw2 = self.encode(data), self.encode(data2)
+        zero = [0] * (2 * self.t)
+        assert self.syndromes(cw) == zero and self.syndromes(cw2) == zero, "the example code words are not code words"
+        out = {"m": self.m, "t": self.t, "n": self.n, "k": self.k, "data": data, "codeword": cw, "data2": data2, "codeword2": cw2,
+               "oneError": self.damaged(cw, 1), "tooMany": self.damaged(cw, self.t + 1)}
+        out["tErrors"] = self.damaged(cw, self.t) if self.t > 1 else None
+        return out
 
 
 # ---- tools ----
@@ -133,7 +142,7 @@ def find_chrome():
     sys.exit("Chrome or Edge not found, so --selftest cannot run")
 
 
-def install_library(node):
+def install_library():
     if not (HERE / "node_modules" / "digitaljs").exists():
         npm = shutil.which("npm") or sys.exit("npm not found, install Node.js")
         print("installing DigitalJS (npm install) ...", flush=True)
@@ -152,36 +161,44 @@ def convert(node, yosys, verilog, target):
         sys.exit(run.stderr.strip() or "the conversion failed")
 
 
-def write_page(name, title, kind, json_name):
+def write_page(name, title, kind, json_name, data_name=""):
     page = (HERE / "viewer.html").read_text(encoding="utf-8")
-    for key, value in (("{{TITLE}}", title), ("{{KIND}}", kind), ("{{JSON}}", json_name)):
-        page = page.replace(key, html.escape(value) if key == "{{TITLE}}" else value)
+    for key, value in (("{{TITLE}}", html.escape(title)), ("{{KIND}}", kind), ("{{JSON}}", json_name), ("{{DATA}}", data_name)):
+        page = page.replace(key, value)
     (OUT / name).write_text(page, encoding="utf-8")
 
 
-def build(plain):
+def build(codes, plain):
     node = shutil.which("node") or sys.exit("node not found, install Node.js")
     yosys = find_tool("yosys", "yowasp-yosys")
     OUT.mkdir(parents=True, exist_ok=True)
-    install_library(node)
-    shutil.copy(HERE / "rs75.js", OUT / "rs75.js")
-    (OUT / "rs75_data.js").write_text("const PRESETS = " + json.dumps(presets()) + ";\n", encoding="utf-8")
-    for kind, module, title in (("enc", "RsEncoder_7_5", "RS(7,5) encoder: data in, code word out (generated hardware in DigitalJS)"),
-                                ("dec", "RsDecoder_7_5", "RS(7,5) decoder: damaged word in, data out (generated hardware in DigitalJS)")):
-        verilog = VERILOG / f"{module}.sv"
-        if not verilog.exists():
-            sys.exit(f'{verilog} is missing, run: sbt "runMain ecc.rs.RsGen 3 1"')
-        convert(node, yosys, verilog, OUT / f"{kind}75.json")
-        write_page(f"{kind}75.html", title, kind, f"{kind}75.json")
-    # the plain viewers are independent of each other, so they are converted in parallel
-    def one(file):
+    install_library()
+    shutil.copy(HERE / "rs.js", OUT / "rs.js")
+    jobs = []  # (verilog, json, page, title, kind, data file)
+    for m, t in codes:
+        code = Code(m, t)
+        name = f"{code.n}_{code.k}"
+        (OUT / f"rs_{name}_data.js").write_text("const PRESETS = " + json.dumps(code.presets()) + ";\n", encoding="utf-8")
+        for kind, module, what in (("enc", "RsEncoder", "encoder: data in, code word out"), ("dec", "RsDecoder", "decoder: damaged word in, data out")):
+            verilog = VERILOG / f"{module}_{name}.sv"
+            if not verilog.exists():
+                sys.exit(f'{verilog} is missing, run: sbt "runMain ecc.rs.RsGen {m} {t}"')
+            jobs.append((verilog, f"{kind}_{name}.json", f"{kind}_{name}.html", f"RS({code.n},{code.k}) {what} (generated hardware in DigitalJS)",
+                         kind, f"rs_{name}_data.js"))
+    for file in plain:
         verilog = Path(file)
-        convert(node, yosys, verilog, OUT / f"{verilog.stem}.json")
-        write_page(f"{verilog.stem}.html", f"{verilog.stem} (generated hardware in DigitalJS)", "plain", f"{verilog.stem}.json")
-        return verilog.stem
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(plain))) as pool:
-        for stem in pool.map(one, plain):
-            print(f"plain viewer: {stem}.html")
+        jobs.append((verilog, f"{verilog.stem}.json", f"{verilog.stem}.html", f"{verilog.stem} (generated hardware in DigitalJS)", "plain", ""))
+
+    # the circuits are independent of each other, so they are converted in parallel
+    def one(job):
+        verilog, json_name, page, title, kind, data = job
+        convert(node, yosys, verilog, OUT / json_name)
+        write_page(page, title, kind, json_name, data)
+        return page
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(jobs))) as pool:
+        for page in pool.map(one, jobs):
+            print(f"page: {page}")
 
 
 # ---- web server and self-test ----
@@ -197,30 +214,34 @@ def server(port):
     return srv
 
 
-def selftest():
+def selftest(codes):
     chrome = find_chrome()
     srv = server(0)
     port = srv.server_address[1]
     failed = False
-    for kind in ("enc", "dec"):
-        with tempfile.TemporaryDirectory() as profile:
-            run = subprocess.run([chrome, "--headless=new", "--disable-gpu", f"--user-data-dir={profile}",
-                                  "--virtual-time-budget=180000", "--dump-dom", f"http://127.0.0.1:{port}/{kind}75.html?selftest=1"],
-                                 capture_output=True, timeout=600)
-        found = re.search(r'<pre id="selftest">(.*?)</pre>', run.stdout.decode("utf-8", "ignore"), re.S)
-        if not found:
-            print(f"{kind}75: no result from the browser")
-            failed = True
-            continue
-        for name, r in json.loads(html.unescape(found.group(1))).items():
-            if name == "error":
-                print(f"{kind}75: error: {r}")
+    for m, t in codes:
+        code = Code(m, t)
+        for kind in ("enc", "dec"):
+            page = f"{kind}_{code.n}_{code.k}.html"
+            with tempfile.TemporaryDirectory() as profile:
+                run = subprocess.run([chrome, "--headless=new", "--disable-gpu", f"--user-data-dir={profile}",
+                                      "--virtual-time-budget=600000", "--dump-dom", f"http://127.0.0.1:{port}/{page}?selftest=1"],
+                                     capture_output=True, timeout=1800)
+            found = re.search(r'<pre id="selftest">(.*?)</pre>', run.stdout.decode("utf-8", "ignore"), re.S)
+            if not found:
+                print(f"{page}: no result from the browser")
                 failed = True
-            elif r["ok"] is None:
-                print(f"{name}: no check, more wrong symbols than the code can fix. The circuit gave {r['got']['data']}")
-            else:
-                print(f"{name}: {'ok' if r['ok'] else 'FAILED'}  {r['got']}")
-                failed = failed or not r["ok"]
+                continue
+            for name, r in json.loads(html.unescape(found.group(1))).items():
+                if name == "error":
+                    print(f"{page}: error: {r}")
+                    failed = True
+                elif r["ok"] is None:
+                    print(f"{page} {name}: not checked, more wrong symbols than the code can fix. Cycles: {r['got']['cycles']}")
+                else:
+                    detail = r["got"] if kind == "dec" else r["got"]
+                    print(f"{page} {name}: {'ok' if r['ok'] else 'FAILED'}  {detail}")
+                    failed = failed or not r["ok"]
     srv.shutdown()
     print("self-test failed" if failed else "self-test passed")
     return 1 if failed else 0
@@ -228,18 +249,24 @@ def selftest():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--code", action="append", default=[], metavar="M,T")
     ap.add_argument("--serve", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--plain", action="append", default=[], metavar="FILE.sv")
     ap.add_argument("--port", type=int, default=8765)
     args = ap.parse_args()
-    build(args.plain)
+    codes = [tuple(int(x) for x in c.split(",")) for c in args.code] or [(3, 1)]
+    build(codes, args.plain)
     if args.selftest:
-        sys.exit(selftest())
+        sys.exit(selftest(codes))
     if args.serve:
         server(args.port)
         base = f"http://127.0.0.1:{args.port}"
-        print(f"\nopen {base}/enc75.html and {base}/dec75.html  (Ctrl+C stops the server)")
+        print("\nopen:")
+        for m, t in codes:
+            code = Code(m, t)
+            print(f"  {base}/enc_{code.n}_{code.k}.html and dec_{code.n}_{code.k}.html")
+        print("(Ctrl+C stops the server)")
         try:
             threading.Event().wait()
         except KeyboardInterrupt:

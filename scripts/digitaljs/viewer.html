@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <title>{{TITLE}}</title>
 <script defer src="lib/main.js"></script>
-<script defer src="rs75_data.js"></script>
-<script defer src="rs75.js"></script>
+<script defer src="rs.js"></script>
 <style>
 body { font-family: Arial, sans-serif; margin: 10px; background: #fff; color: #14213D; }
 h2 { margin: 2px 0 6px; font-size: 20px; }
@@ -20,16 +19,17 @@ h2 { margin: 2px 0 6px; font-size: 20px; }
 .ok { color: #1E8449; }
 .bad { color: #C0392B; }
 #note { font-size: 13px; color: #4D566A; margin: 2px 0; }
-#paper { border: 1px solid #ccc; overflow: auto; height: 55vh; min-height: 300px; max-width: 100%; resize: both; }
+/* DigitalJS makes #paper itself the drawing and sets its size, so the scrollbars and the resize handle are on the frame around it */
+#frame { border: 1px solid #ccc; overflow: auto; height: 55vh; min-height: 300px; max-width: 100%; resize: both; }
 </style>
 </head>
 <body>
 <h2>{{TITLE}}</h2>
 <div id="bar">loading...</div>
 <div id="result">The result of the simulation shows up here.</div>
-<div id="note">The circuit below is the generated hardware. Drag the bottom-right corner of the box to resize it. The buttons drive its
+<div id="note">The circuit below is the generated hardware. Drag the bottom-right corner of the box to resize it, scroll it if the drawing is bigger. The buttons drive its
 ports (clock, reset, ready and valid) for you, the port panel at the bottom shows the real signals.</div>
-<div id="paper"></div>
+<div id="frame"><div id="paper"></div></div>
 <div id="iopanel"></div>
 <script>
 const KIND = "{{KIND}}";
@@ -43,9 +43,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   const query = new URLSearchParams(location.search);
   if (KIND === "plain") {
     $("#bar, #result").hide();
-    $("#note").text("The generated circuit. Drag the bottom-right corner of the box to resize it. Set the inputs in the port panel at the bottom.");
+    $("#note").text("The generated circuit. Drag the bottom-right corner of the box to resize it, scroll it if the drawing is bigger. Set the inputs in the port panel at the bottom.");
     return;
   }
+  // the example words of this code
+  await new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "{{DATA}}"; s.onload = resolve; s.onerror = reject;
+    document.head.appendChild(s);
+  });
   await new Promise((r) => setTimeout(r, 300));
   setupUi(KIND);
   if (query.get("auto")) $("#" + query.get("auto")).click(); // clicks a button, used for screenshots

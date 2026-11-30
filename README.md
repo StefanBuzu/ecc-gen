@@ -312,20 +312,26 @@ next to it ([DigitalJS](https://github.com/tilk/digitaljs), the same tool as in 
 and the Yosys of the synthesis flow:
 
 ```
-sbt "runMain ecc.rs.RsGen 3 1"                # Verilog of the RS(7,5) encoder and decoder, in generated/rs
-python scripts/digitaljs/build.py --serve     # converts it and starts a web server on http://127.0.0.1:8765
-python scripts/digitaljs/build.py --selftest  # optional: checks the circuits in a headless Chrome or Edge
+sbt "runMain ecc.rs.RsGen 3 1"                                  # Verilog of RS(7,5), in generated/rs
+python scripts/digitaljs/build.py --code 3,1 --code 4,2 --serve   # converts the codes and starts a web server on port 8765
+python scripts/digitaljs/build.py --code 3,1 --selftest           # optional: checks the circuits in a headless Chrome or Edge
 ```
 
-Open `http://127.0.0.1:8765/enc75.html` or `dec75.html`. The buttons put a word in, pulse the clock and
-read the outputs from the simulated circuit, the box with the circuit can be resized and the port panel under it shows
-the real signals. The encoder turns `1 2 3 4 5` into `6 4 1 2 3 4 5`. The decoder fixes one wrong symbol in 13 clock cycles,
-`n + 2t + 4`. With two wrong symbols, more than RS(7,5) can fix, it returns wrong data without a warning, as described above.
-The self-test runs the examples in the browser and compares the circuit with code words that the script computes itself.
+`--code M,T` is the symbol size and the number of correctable symbols (3,1 is RS(7,5), 4,2 is RS(15,11), 5,3 is
+RS(31,25), 8,8 is RS(255,239)), the Verilog of every code must be in `generated/rs`. Every code gets a page for the
+encoder and one for the decoder, for example `http://127.0.0.1:8765/dec_15_11.html`. A page has an input bar with
+example words, buttons that put the word in, pulse the clock and read the outputs from the simulated circuit, and a result
+box. The circuit is in a box that can be resized and scrolled, and the port panel under it shows the real signals.
 
-The buttons exist for RS(7,5), the smallest code. `--plain FILE.sv` builds a viewer without buttons for any other generated
-file. The RS(255,239) circuits have tens of thousands of elements: they convert in about half a minute, but drawing them in a
-browser was still not finished after 25 minutes in our tries.
+For RS(7,5) the encoder turns the example data into a code word with two parity symbols in front. The decoder fixes
+one wrong symbol in 13 clock cycles and for RS(15,11) up to two wrong symbols in 23 cycles, which is `n + 2t + 4`. With more
+wrong symbols than `t` it returns wrong data without a warning in many cases, as described above. The self-test runs the
+examples in the browser and compares the circuit with code words that the script computes itself.
+
+All sizes convert in about a minute together, but drawing takes longer the bigger the circuit is: RS(15,11) in
+seconds, the RS(31,25) decoder (2,453 elements) in about 2 minutes. The RS(255,239) circuits have 44,519 and 55,730
+elements, drawing them in a browser was still not finished after 25 minutes in our tries.
+`--plain FILE.sv` builds a viewer without buttons for any other generated Verilog file.
 
 ## Structure
 

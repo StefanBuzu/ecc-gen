@@ -80,7 +80,8 @@ through a pull request into `main`, and CI must pass before merging.
 ## Sprint 4 (about weeks 12–13): results and final exam
 
 **Stefan:**
-- [ ] 16 Formal verification: prove every single error is corrected for a small width (L, optional)
+- [x] 16 Formal verification: prove every single error is corrected for a small width (L, optional). Done with Z3 for
+  widths 4 to 64, SEC and SECDED, plus the double error flag of SECDED (the Hamming proofs took from 4 to 36 minutes each)
 
 **Igor:**
 - [x] 17 Resource comparison: synthesize several widths (SEC vs SECDED), collect LUTs and timing (M)
@@ -90,7 +91,30 @@ through a pull request into `main`, and CI must pass before merging.
 - [ ] 19 Final README: usage, figures, results, AI usage, check all links (M)
 - [ ] 20 Final slides and demo, practice (M)
 
+## Sprint 5: Reed-Solomon, one strong decoder
+
+The Hamming generator was too small for the course, so the last sprint goes into one strong algorithm: a Reed-Solomon
+encoder and decoder that corrects wrong symbols and so also bursts of bit errors. One decoder with one architecture,
+not several variants.
+
+**Igor (branch `rs-golden-model`):**
+- [x] 21 Galois field GF(2^m) in plain Scala and the Reed-Solomon software model (encoder, syndromes, Berlekamp-Massey, decode), with tests (L)
+- [x] 22 Field arithmetic as hardware: multiplier, constant multiplier, inverse, tested exhaustively (M)
+- [x] 23 Encoder: ready/valid, parameters m, t and first root, compared with the model (M)
+- [x] 24 Decoder: syndromes, inversionless Berlekamp-Massey, Chien search with Forney, verify; compared with the model for clean words, single and double errors, bursts and more errors than the code can fix (XL)
+- [x] 25 Resources and speed from Yosys and nextpnr for RS(7,5) to RS(255,239), script with elapsed time and resumable rows (M)
+- [x] 26 Burst demo: a text through the encoder, a noisy channel and the decoder (S)
+- [x] 27 README section for Reed-Solomon with the results and the limits (S)
+- [ ] 28 Formal proofs for Reed-Solomon: written (`RsFormalTest`), but Z3 has not finished any of them (field axioms, encoder, decoder for RS(7,5) and RS(7,3)). Ideas: split into smaller proofs with a time limit, try another solver (L, not completed)
+
+**Together:**
+- [ ] 29 Pull requests, review, final slides with the Reed-Solomon results (M)
+
+Known limit, written in the README: with more wrong symbols than t, a decoder can return a wrong word without a
+warning. The hardware does exactly what the model does in that case, which is tested.
+
 ## Stretch (only if time is left)
 
-- FPGA demo: flip bits with switches, show corrected data and error LEDs
+- FPGA demo: flip bits with switches, show corrected data and error LEDs. Needs a wrapper (UART) because the decoder has too many ports for the pins
+- Faster decoder: a parallel Chien search (several positions per cycle) for more speed at more area
 - Other codes, e.g. Hsiao SECDED (balanced XOR trees, less hardware)

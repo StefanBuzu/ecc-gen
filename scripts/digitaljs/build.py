@@ -18,6 +18,7 @@ plain viewer, but with tens of thousands of elements (RS(255,239)) the browser n
 The example words below are computed here, and --selftest checks that the circuit gives the same code words.
 """
 import argparse
+import concurrent.futures
 import functools
 import html
 import http.server
@@ -172,11 +173,15 @@ def build(plain):
             sys.exit(f'{verilog} is missing, run: sbt "runMain ecc.rs.RsGen 3 1"')
         convert(node, yosys, verilog, OUT / f"{kind}75.json")
         write_page(f"{kind}75.html", title, kind, f"{kind}75.json")
-    for file in plain:
+    # the plain viewers are independent of each other, so they are converted in parallel
+    def one(file):
         verilog = Path(file)
         convert(node, yosys, verilog, OUT / f"{verilog.stem}.json")
         write_page(f"{verilog.stem}.html", f"{verilog.stem} (generated hardware in DigitalJS)", "plain", f"{verilog.stem}.json")
-        print(f"plain viewer: {verilog.stem}.html")
+        return verilog.stem
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(plain))) as pool:
+        for stem in pool.map(one, plain):
+            print(f"plain viewer: {stem}.html")
 
 
 # ---- web server and self-test ----

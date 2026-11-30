@@ -372,11 +372,14 @@ python scripts/digitaljs/build.py --code 3,1 --selftest           # optional: ch
 
 `--code M,T` is the symbol size and the number of correctable symbols (3,1 is RS(7,5), 4,2 is RS(15,11), 5,3 is
 RS(31,25), 8,8 is RS(255,239)), the Verilog of every code must be in `generated/rs`. Every code gets a page for the
-encoder and one for the decoder, for example `http://127.0.0.1:8765/dec_15_11.html`. A page has an *Input* selector with
-**Text**, **Bytes (hex)** and **Symbols (hex)**. Text and bytes are shortened as in the terminal, the circuit is not changed. The encoder
-page shows the word to send, parity in orange, with a button that copies it. The decoder page takes a text or bytes, makes the
-code word in software (the encoder circuit is on the other page), damages as many symbols as you choose and decodes with the
-circuit, or in Symbols mode takes a received word you type, a full or a shortened one. Every code has an example text, the longest
+encoder and one for the decoder, for example `http://127.0.0.1:8765/dec_15_11.html`. Text and bytes are shortened as in the terminal,
+the circuit is not changed. The **encoder** page has an *Input* selector with Text, Bytes (hex) and Symbols (hex), and a number of
+wrong symbols. It shows the word to send, parity in orange, and with wrong symbols also the damaged word (the wrong symbols in red) and
+the text it now reads as, with a button that copies the word. To decode it, paste that word into the **decoder** page, Input: *Received
+word*, which is the default there: it shows the received word, the text after the wrong symbols (what a receiver without the code would
+read), and the decoded bytes and text. The other two inputs of the decoder page take a text or bytes, make the code word in software
+(the encoder circuit is on the other page), damage as many symbols as you choose and decode with the circuit.
+Every code has an example text, the longest
 start of "agile hardware design" that fits one word (`a` for RS(7,5), `agile` for RS(15,11)). The buttons put the word in, pulse the
 clock and read the outputs from the simulated circuit. A **Circuit information** panel lists the number of cables, the elements by
 kind (XOR gates, multiplexers, flip-flops and so on), the ports, the bits of state, the code, and the synthesis numbers (LUT4, flip-flops,

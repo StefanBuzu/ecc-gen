@@ -429,6 +429,24 @@ For a board the same Verilog is generated with `sbt "runMain ecc.rs.RsUartCodecG
 clock frequency divided by the baud rate). What is still missing for a board is a top-level wrapper with a reset, the pin constraints of the
 board and a program for the computer that uses the serial port.
 
+### Start the demos with one click (Windows)
+
+The folder [demos/](demos) has `.bat` files, double-click them or run them in a terminal from the repository folder:
+
+| File | What it starts | Needs |
+|---|---|---|
+| `demos_browser_demo.bat` | the circuits of all five sizes in the browser (DigitalJS), opens RS(15,11). Add `3,1` for RS(7,5) | sbt, Python (`pip install yowasp-yosys`), Node.js |
+| `demos_terminal_demo.bat` | the terminal session: `encode text ...`, `flip random 2`, `decode`. Add `3,1` for RS(7,5) | sbt, JDK 17 |
+| `demos_terminal_rs255_wsl.bat` | the same terminal session for RS(255,239), simulated with Verilator inside WSL | WSL with sbt, JDK 17, Verilator 5.48 or older |
+| `demos_serial_link_demo.bat` | a text over a simulated serial line, damaged and restored (the default text is short, about 2 minutes with the default simulator) | sbt, JDK 17 |
+
+The first run compiles the project and generates the Verilog, later runs start at once. The browser demo uses the next free port
+if 8765 is taken, and prints the addresses. The bat files call [demos/run_demo.ps1](demos/run_demo.ps1).
+
+A circuit with more than 2,000 elements (the RS(31,25) decoder and everything bigger) is **not drawn automatically**: drawing blocks the
+browser for minutes. The page shows the information panel and the input at once and has a **Draw the circuit** button. The simulation (the
+buttons and the port panel) works without the drawing. Add `?draw=1` to the address to draw it at once, `?draw=0` to never draw.
+
 ## Structure
 
 | File | Content |

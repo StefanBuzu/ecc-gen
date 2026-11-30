@@ -1,0 +1,44 @@
+proof,outcome,seconds
+GF(2^6) identity,PROVED,0.3
+GF(2^4) identity,PROVED,0.4
+GF(2^2) inverse,PROVED,0.4
+GF(2^3) inverse,PROVED,0.4
+GF(2^2) constants,PROVED,0.4
+GF(2^2) associative,PROVED,0.4
+GF(2^4) inverse,PROVED,0.4
+GF(2^2) commutative,PROVED,0.5
+GF(2^2) distributive,PROVED,0.5
+GF(2^3) distributive,PROVED,0.6
+GF(2^4) commutative,PROVED,0.6
+GF(2^3) constants,PROVED,0.6
+GF(2^3) commutative,PROVED,0.7
+GF(2^4) constants,PROVED,0.7
+GF(2^5) inverse,PROVED,0.8
+GF(2^6) inverse,PROVED,0.8
+GF(2^5) commutative,PROVED,1.0
+GF(2^6) commutative,PROVED,1.2
+GF(2^5) constants,PROVED,1.2
+GF(2^4) distributive,PROVED,1.4
+GF(2^6) constants,PROVED,1.4
+GF(2^5) distributive,PROVED,1.8
+GF(2^6) distributive,PROVED,2.0
+GF(2^3) identity,PROVED,2.4
+GF(2^2) identity,PROVED,2.4
+GF(2^5) identity,PROVED,2.4
+GF(2^7) identity,PROVED,2.5
+GF(2^8) identity,PROVED,2.5
+GF(2^7) constants,PROVED,2.5
+GF(2^3) associative,PROVED,2.7
+"encoder RS(7,3) outputs only code words",PROVED,3.3
+GF(2^7) inverse,PROVED,3.4
+GF(2^4) associative,PROVED,4.6
+GF(2^7) commutative,PROVED,5.0
+GF(2^7) distributive,PROVED,6.3
+GF(2^8) constants,PROVED,9.4
+"encoder RS(7,5) outputs only code words",PROVED,14.5
+GF(2^5) associative,PROVED,21.4
+GF(2^8) commutative,PROVED,30.9
+GF(2^8) inverse,PROVED,49.2
+GF(2^8) distributive,PROVED,73.0
+GF(2^6) associative,PROVED,246.5
+GF(2^7) associative,PROVED,6145.8

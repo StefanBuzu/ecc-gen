@@ -211,6 +211,7 @@ def build(codes, plain):
     install_library()
     shutil.copy(HERE / "rs.js", OUT / "rs.js")
     shutil.copy(HERE / "info.js", OUT / "info.js")
+    shutil.copy(HERE / "zoom.js", OUT / "zoom.js")
     jobs = []  # (verilog, json, page, title, kind, data file)
     for m, t in codes:
         code = Code(m, t)

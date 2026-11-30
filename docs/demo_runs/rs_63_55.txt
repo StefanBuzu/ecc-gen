@@ -1,0 +1,36 @@
+# RS(63,55): a session of scripts/rs_terminal.sh with the generated hardware, simulated with Verilator 5.048.
+# Started as: scripts/rs_terminal.sh --code 6,4 --verilator --no-color   (commands piped in, 2026-11-30)
+# The wrong symbols were picked at random (flip random). A symbol is written in hex.
+
+RS(63,55) over GF(2^6), corrects 4 symbols: 55 data symbols, 8 parity symbols, symbols of 6 bits. Building the hardware simulation (Verilator) ...
+Ready. Type help for the commands.
+
+rs> encode example
+data in        03 0a 11 18 1f 26 2d 34 3b 02 09 10 17 1e 25 2c 33 3a 01 08 0f 16 1d 24 2b 32 39 00 07 0e 15 1c 23 2a 31 38 3f 06 0d 14 1b 22 29 30 37 3e 05 0c 13 1a 21 28 2f 36 3d
+code word out  35 2e 36 03 0b 3e 01 05 | 03 0a 11 18 1f 26 2d 34 3b 02 09 10 17 1e 25 2c 33 3a 01 08 0f 16 1d 24 2b 32 39 00 07 0e 15 1c 23 2a 31 38 3f 06 0d 14 1b 22 29 30 37 3e 05 0c 13 1a 21 28 2f 36 3d
+orange = 8 parity symbols added, blue = the data, unchanged. out_valid = true
+
+rs> flip random 4
+received word  35 2e 36 03 0b 3e 01 05 | 03 0a 11 18 1f 26 2d 34 3b 02 09 10 17 1e 25 2c 33 0f 01 08 0f 16 1d 24 2b 32 39 00 07 0e 15 1c 23 2a 31 38 3f 06 0d 14 1b 22 29 30 37 3e 31 0c 22 1a 21 28 2f 36 03
+4 symbol(s) changed compared with the code word. The code corrects up to 4.
+
+rs> decode
+received word  35 2e 36 03 0b 3e 01 05 | 03 0a 11 18 1f 26 2d 34 3b 02 09 10 17 1e 25 2c 33 0f 01 08 0f 16 1d 24 2b 32 39 00 07 0e 15 1c 23 2a 31 38 3f 06 0d 14 1b 22 29 30 37 3e 31 0c 22 1a 21 28 2f 36 03
+decoded data   03 0a 11 18 1f 26 2d 34 3b 02 09 10 17 1e 25 2c 33 3a 01 08 0f 16 1d 24 2b 32 39 00 07 0e 15 1c 23 2a 31 38 3f 06 0d 14 1b 22 29 30 37 3e 05 0c 13 1a 21 28 2f 36 3d
+result         corrected 4 wrong symbols
+same as sent?  yes, the data is restored
+clock cycles   75 (n + 2t + 4 = 75 for a word with errors)
+
+rs> flip random 5
+received word  35 2e 36 03 0b 3e 01 05 | 03 0a 11 18 1f 26 2d 34 3b 32 09 10 17 1e 25 2c 33 3a 01 08 0f 16 1d 24 2b 32 39 00 07 0e 15 1c 10 2a 31 38 3f 06 3b 14 1b 22 29 30 37 3e 1c 0c 13 1a 3f 28 2f 36 3d
+5 symbol(s) changed compared with the code word. The code corrects up to 4.
+
+rs> decode
+received word  35 2e 36 03 0b 3e 01 05 | 03 0a 11 18 1f 26 2d 34 3b 32 09 10 17 1e 25 2c 33 3a 01 08 0f 16 1d 24 2b 32 39 00 07 0e 15 1c 10 2a 31 38 3f 06 3b 14 1b 22 29 30 37 3e 1c 0c 13 1a 3f 28 2f 36 3d
+decoded data   03 0a 11 18 1f 26 2d 34 3b 32 09 10 17 1e 25 2c 33 3a 01 08 0f 16 1d 24 2b 32 39 00 07 0e 15 1c 10 2a 31 38 3f 06 3b 14 1b 22 29 30 37 3e 1c 0c 13 1a 3f 28 2f 36 3d
+result         UNCORRECTABLE, the data is returned as received
+same as sent?  NO, wrong data
+clock cycles   75 (n + 2t + 4 = 75 for a word with errors)
+
+rs> quit
+

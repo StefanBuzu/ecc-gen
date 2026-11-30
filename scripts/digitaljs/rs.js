@@ -3,6 +3,11 @@
 //   m = bits per symbol, n = symbols per word, k = data symbols, t = wrong symbols that can be fixed.
 // Word layout: index 0 to 2t-1 are the parity, the data follows (the ports io_in_bits_i and io_out_bits_i of the hardware).
 // Symbols are written in hex, like in the port panel of DigitalJS.
+//
+// Three kinds of input: text, bytes (hex) and symbols (hex). Text and bytes are shortened, the circuit is not changed:
+// d data symbols are padded with zeros to the k symbols of the code, and only the 2t parity symbols and the d data symbols are
+// sent. For the decoder the zeros are put back. If the decoder changes a symbol in the part that is never sent, that cannot be a
+// real error, so the word is reported as uncorrectable.
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -19,6 +24,39 @@ async function settle() {
 const WIDTH = () => Math.ceil(PRESETS.m / 4); // hex digits of one symbol
 const sym = (x) => x.toString(16).padStart(WIDTH(), "0");
 const word = (a) => a.map(sym).join(" ");
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---- bytes, text and symbols of m bits (bits from the high end, the last symbol is padded with zero bits) ----
+function toSymbols(bytes) {
+  const bits = [];
+  for (const b of bytes) for (let i = 7; i >= 0; i--) bits.push((b >> i) & 1);
+  while (bits.length % PRESETS.m) bits.push(0);
+  const out = [];
+  for (let i = 0; i < bits.length; i += PRESETS.m) out.push(parseInt(bits.slice(i, i + PRESETS.m).join(""), 2));
+  return out;
+}
+function toBytes(symbols) {
+  const bits = [];
+  for (const s of symbols) for (let i = PRESETS.m - 1; i >= 0; i--) bits.push((s >> i) & 1);
+  const out = [];
+  for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+  return out;
+}
+const hexBytes = (b) => b.map((x) => x.toString(16).padStart(2, "0")).join(" ");
+const asText = (b) => b.map((x) => (x >= 0x20 && x <= 0x7e ? String.fromCharCode(x) : ".")).join("");
+const maxBytes = () => Math.floor((PRESETS.k * PRESETS.m) / 8); // the most bytes that fit into the data symbols of one word
+
+// ---- a small software encoder, only for the decoder page: it makes a word that is then damaged and decoded by the circuit ----
+function gfMul(a, b) { return a === 0 || b === 0 ? 0 : PRESETS.exp[PRESETS.log[a] + PRESETS.log[b]]; }
+function swEncode(padded) {
+  const p = 2 * PRESETS.t, g = PRESETS.generator; // g: lowest coefficient first, monic
+  const rem = new Array(p).fill(0).concat(padded);
+  for (let i = rem.length - 1; i >= p; i--) {
+    const c = rem[i];
+    if (c) for (let j = 0; j <= p; j++) rem[i - p + j] ^= gfMul(c, g[j]);
+  }
+  return rem.slice(0, p).concat(padded);
+}
 
 // The ports are in the port panel of DigitalJS, found by their name
 function control(label) {
@@ -46,7 +84,7 @@ async function reset() {
   setBit("reset", 1); await tick(2); setBit("reset", 0); await settle();
 }
 
-// ---- the encoder: k data symbols in, n symbols out ----
+// ---- the encoder circuit: k data symbols in, n symbols out ----
 async function encode(data) {
   await reset();
   setBit("io_out_ready", 1);
@@ -59,8 +97,16 @@ async function encode(data) {
   return { valid, word: out };
 }
 
-// ---- the decoder: n received symbols in, k data symbols plus flags out ----
-async function decode(received) {
+// d data symbols (1 to k): padded with zeros for the circuit, only the parity and the d symbols are sent
+async function encodeShort(dataSymbols) {
+  const d = dataSymbols.length;
+  const padded = dataSymbols.concat(new Array(PRESETS.k - d).fill(0));
+  const r = await encode(padded);
+  return { valid: r.valid, sent: r.word.slice(0, 2 * PRESETS.t + d), d };
+}
+
+// ---- the decoder circuit: n received symbols in, k data symbols plus flags out ----
+async function decodeFull(received) {
   await reset();
   setBit("io_out_ready", 0);
   received.forEach((d, i) => setSym("io_in_bits_" + i, d));
@@ -76,86 +122,178 @@ async function decode(received) {
   return { valid, data, errors, uncorrectable, cycles };
 }
 
-// Reads n symbols in hex. Shows a message in the result box and returns null if the text is not valid.
-function parseSymbols(text, n) {
+// a received word of 2t+d symbols (d = 1 to k, or n symbols for a full word): the zeros that were not sent are put back
+async function decode(received) {
+  const t2 = 2 * PRESETS.t;
+  const d = received.length - t2;
+  const r = await decodeFull(received.concat(new Array(PRESETS.n - received.length).fill(0)));
+  // a changed symbol in the part that is never sent cannot be a real error: the decoder was fooled by more than t wrong symbols
+  const inPadding = r.data.slice(d).some((x) => x !== 0);
+  const uncorrectable = r.uncorrectable || inPadding;
+  const data = inPadding ? received.slice(t2) : r.data.slice(0, d); // an uncorrectable word is returned as it was received
+  return { valid: r.valid, data, errors: r.errors, uncorrectable, flagged: r.uncorrectable, inPadding, cycles: r.cycles, d };
+}
+
+// ---- reading what the user typed ----
+function fail(msg) { $("#result").html("<b class='bad'>" + esc(msg) + "</b>"); return null; }
+
+// symbols in hex, from min to max of them
+function parseSymbols(text, min, max) {
   let tokens = text.trim().split(/[\s,]+/).filter(Boolean);
   if (tokens.length === 1 && WIDTH() === 1 && tokens[0].length > 1) tokens = tokens[0].split(""); // 1 hex digit per symbol: no spaces needed
-  const max = (1 << PRESETS.m) - 1;
-  const bad = tokens.filter((t) => !/^[0-9a-f]+$/i.test(t) || parseInt(t, 16) > max);
-  let msg = null;
-  if (bad.length) msg = `A symbol has ${PRESETS.m} bits, so only the hex values 0 to ${max.toString(16)} are allowed. "${bad.slice(0, 3).join(" ")}" cannot be used.`;
-  else if (tokens.length !== n) msg = `Type exactly ${n} symbols, you typed ${tokens.length}.`;
-  if (msg) {
-    $("#result").html("<b class='bad'>" + msg + "</b>");
-    return null;
-  }
+  const top = (1 << PRESETS.m) - 1;
+  const bad = tokens.filter((t) => !/^[0-9a-f]+$/i.test(t) || parseInt(t, 16) > top);
+  if (bad.length) return fail(`A symbol has ${PRESETS.m} bits, so only the hex values 0 to ${top.toString(16)} are allowed. "${bad.slice(0, 3).join(" ")}" cannot be used.`);
+  if (min === max && tokens.length !== min) return fail(`Type exactly ${min} symbols, you typed ${tokens.length}.`);
+  if (tokens.length < min || tokens.length > max) return fail(`Type ${min} to ${max} symbols, you typed ${tokens.length}.`);
   return tokens.map((t) => parseInt(t, 16));
 }
 
+// bytes in hex, with or without spaces
+function parseBytes(text) {
+  const s = text.replace(/[\s,]+/g, "");
+  if (!s) return fail("Type some bytes in hex, for example 61 67 69 6c 65");
+  if (!/^[0-9a-f]+$/i.test(s) || s.length % 2) return fail(`Bytes are two hex digits each, for example 61 67 69. "${text.trim()}" cannot be used.`);
+  return s.match(/../g).map((h) => parseInt(h, 16));
+}
+
+// text or bytes -> bytes, at most one word
+function bytesFrom(mode, text) {
+  const b = mode === "text" ? Array.from(new TextEncoder().encode(text)) : parseBytes(text);
+  if (!b) return null;
+  if (!b.length) return fail("Nothing to encode.");
+  if (b.length > maxBytes()) return fail(`Too long: at most ${maxBytes()} bytes fit into one word of RS(${PRESETS.n},${PRESETS.k}), you typed ${b.length}.`);
+  return b;
+}
+
+// ---- showing words ----
+const orange = (s) => `<span class="p">${s}</span>`;
+const blue = (s) => `<span class="d">${s}</span>`;
+const splitWord = (w) => orange(word(w.slice(0, 2 * PRESETS.t))) + " " + blue(word(w.slice(2 * PRESETS.t)));
+const row = (label, html) => `<tr><td>${label}</td><td>${html}</td></tr>`;
+
+const MODES = { text: "Text", bytes: "Bytes (hex)", symbols: "Symbols (hex)" };
+const modeSelect = () => `<b>Input:</b> <select id="mode">${Object.entries(MODES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>`;
+
 function setupUi(KIND) {
-  const { n, k, t } = PRESETS;
+  const { n, k, t, m } = PRESETS;
   const bar = $("#bar");
   const out = $("#result");
-  const busy = (b) => $("#bar button, #bar input").prop("disabled", b);
+  const busy = (b) => $("#bar button, #bar input, #bar select").prop("disabled", b);
   const run = async (fn) => {
     busy(true); out.html("<i>running the simulation...</i>");
     try { out.html(await fn()); } catch (e) { out.text("error: " + e.message); }
     busy(false);
   };
-  const split = (w) => `<span class="p">${word(w.slice(0, 2 * t))}</span> <span class="d">${word(w.slice(2 * t))}</span>`;
-  const symbols = t === 1 ? "symbol" : "symbols";
+  const exampleBytes = () => PRESETS.textBytes;
+
   if (KIND === "enc") {
-    bar.html(`<b>Data (${k} symbols in hex, ${PRESETS.m} bits each):</b> <input id="txt" size="${Math.min(70, k * (WIDTH() + 1))}" value="${word(PRESETS.data)}">
-      <button id="go">Encode</button> <button id="ex1">Example 1</button> <button id="ex2">Example 2</button>`);
-    const go = (data) => run(async () => {
-      const r = await encode(data);
-      return `<table><tr><td>data in</td><td class="d">${word(data)}</td></tr>
-        <tr><td>code word out</td><td>${split(r.word)}</td></tr></table>
-        <div class="small"><span class="p">orange = ${2 * t} parity symbols added</span>, <span class="d">blue = the data, unchanged</span>.
-        out_valid = ${r.valid}</div>`;
+    bar.html(`${modeSelect()} <input id="txt" size="50"> <button id="go">Encode</button> <button id="ex">Example</button>`);
+    $("#mode").val("text");
+    const hint = () => $("#txt").attr("placeholder", { text: `a text, at most ${maxBytes()} bytes`, bytes: `bytes in hex, at most ${maxBytes()}`, symbols: `${k} symbols in hex` }[$("#mode").val()]);
+    const example = () => ({ text: PRESETS.text, bytes: hexBytes(exampleBytes()), symbols: word(PRESETS.data) }[$("#mode").val()]);
+    $("#txt").val(PRESETS.text); hint();
+    $("#mode").on("change", () => { $("#txt").val(example()); hint(); });
+
+    const go = (mode, dataSymbols, bytes, text) => run(async () => {
+      const r = await encodeShort(dataSymbols);
+      const rows = [];
+      if (text !== null) rows.push(row("text in", blue(esc(text))));
+      if (bytes) rows.push(row("bytes in", blue(hexBytes(bytes))));
+      if (!bytes || m !== 8) rows.push(row("data in", blue(word(dataSymbols))));
+      rows.push(row("code word out", splitWord(r.sent)));
+      const note = r.d < k
+        ? `<div class="small">${r.sent.length} symbols are sent: ${2 * t} parity + ${r.d} data. The other ${k - r.d} data ${k - r.d === 1 ? "symbol is a zero" : "symbols are zeros"} that ${k - r.d === 1 ? "is" : "are"} not sent (shortened code RS(${r.sent.length},${r.d})).</div>` : "";
+      window.copyWord = word(r.sent); // for the Copy button
+      return `<table>${rows.join("")}</table>${note}<div class="small"><span class="p">orange = ${2 * t} parity symbols added</span>, <span class="d">blue = the data, unchanged</span>. out_valid = ${r.valid}
+        <button id="copy">Copy the code word</button></div>`;
     });
-    $("#go").on("click", () => { const d = parseSymbols($("#txt").val(), k); if (d) go(d); });
-    $("#ex1").on("click", () => { $("#txt").val(word(PRESETS.data)); go(PRESETS.data); });
-    $("#ex2").on("click", () => { $("#txt").val(word(PRESETS.data2)); go(PRESETS.data2); });
+    $("#go").on("click", () => {
+      const mode = $("#mode").val(), text = $("#txt").val();
+      if (mode === "symbols") { const d = parseSymbols(text, k, k); if (d) go(mode, d, null, null); return; }
+      const b = bytesFrom(mode, text);
+      if (b) go(mode, toSymbols(b), b, mode === "text" ? text : null);
+    });
+    $("#ex").on("click", () => { $("#txt").val(example()); $("#go").click(); });
+    $("#result").on("click", "#copy", () => { navigator.clipboard && navigator.clipboard.writeText(window.copyWord); $("#copy").text("Copied"); });
   } else {
-    const buttons = [`<button id="clean">Clean word</button>`, `<button id="one">1 wrong symbol</button>`];
-    if (t > 1) buttons.push(`<button id="tfix">${t} wrong symbols</button>`);
-    buttons.push(`<button id="many">${t + 1} wrong symbols (too many)</button>`);
-    bar.html(`<b>Received word (${n} symbols in hex):</b> <input id="txt" size="${Math.min(70, n * (WIDTH() + 1))}" value="${word(PRESETS.codeword)}">
-      <button id="go">Decode</button> ${buttons.join(" ")}`);
-    const go = (received, note, compare) => run(async () => {
+    bar.html(`${modeSelect()} <span id="send"><input id="txt" size="40"> wrong symbols: <input id="wrong" type="number" min="0" size="3" style="width:3.5em" value="${t}">
+        <button id="go">Send, damage and decode</button> <button id="ex">Example</button></span>
+      <span id="sym"><input id="rx" size="60" value="${word(PRESETS.codeword)}"> <button id="dgo">Decode</button> <button id="clean">Clean word</button>
+        <button id="one">1 wrong symbol</button>${t > 1 ? ` <button id="tfix">${t} wrong symbols</button>` : ""} <button id="many">${t + 1} wrong symbols (too many)</button></span>`);
+    $("#mode").val("text");
+    const hint = () => $("#txt").attr("placeholder", { text: `a text, at most ${maxBytes()} bytes`, bytes: `bytes in hex, at most ${maxBytes()}` }[$("#mode").val()] || "");
+    const example = () => ({ text: PRESETS.text, bytes: hexBytes(exampleBytes()) }[$("#mode").val()]);
+    const layout = () => { const s = $("#mode").val() === "symbols"; $("#send").toggle(!s); $("#sym").toggle(s); };
+    $("#txt").val(PRESETS.text); hint(); layout();
+    $("#mode").on("change", () => { layout(); if ($("#mode").val() !== "symbols") { $("#txt").val(example()); hint(); } });
+
+    // shows the result of decoding `received`. `sent` is the word that was sent (for the comparison), `bytes` the bytes of the message
+    const showDecode = (received, sent, bytes, note) => run(async () => {
       const r = await decode(received);
-      const same = JSON.stringify(r.data) === JSON.stringify(PRESETS.data);
-      const verdict = !compare ? "" : same ? `<tr><td>same as sent?</td><td class="ok"><b>yes, the data is restored</b></td></tr>`
-        : `<tr><td>same as sent?</td><td class="bad"><b>NO, wrong data${r.uncorrectable ? "" : " and no warning"}</b></td></tr>`;
-      const status = r.uncorrectable ? "<b class='bad'>UNCORRECTABLE</b>, data returned as received"
+      const sameLen = sent && sent.length === received.length;
+      const shownBytes = toBytes(r.data).slice(0, bytes ? bytes.length : undefined);
+      const what = r.uncorrectable ? "received" : "decoded"; // an uncorrectable word is returned as it was received
+      const color = r.uncorrectable ? (s) => `<span class="bad"><b>${s}</b></span>` : blue;
+      const rows = [row("received word", splitWord(received)), row(`${what} data`, color(word(r.data)))];
+      if (m === 8 || bytes) { rows.push(row(`${what} bytes`, color(hexBytes(shownBytes)))); rows.push(row(`${what} text`, color(esc(asText(shownBytes))))); }
+      const status = r.inPadding && !r.flagged
+        ? `<b class='bad'>UNCORRECTABLE</b>, it would change a symbol that is never sent, so more than ${t} symbols were wrong; the data is returned as received`
+        : r.uncorrectable ? "<b class='bad'>UNCORRECTABLE</b>, the data is returned as received"
         : r.errors === 0 ? "<b class='ok'>no error found</b>" : `<b class='ok'>corrected ${r.errors} wrong ${r.errors === 1 ? "symbol" : "symbols"}</b>`;
-      return `<table><tr><td>received word</td><td>${split(received)}</td></tr>
-        <tr><td>decoded data</td><td class="d">${word(r.data)}</td></tr>
-        <tr><td>result</td><td>${status}</td></tr>
-        ${verdict}<tr><td>clock cycles</td><td>${r.cycles} (n + 2t + 4 = ${n + 2 * t + 4} for a word with errors)</td></tr></table>${note || ""}`;
+      rows.push(row("result", status));
+      if (sameLen) {
+        const same = JSON.stringify(r.data) === JSON.stringify(sent.slice(2 * t));
+        rows.push(row("same as sent?", same ? "<span class='ok'><b>yes, the data is restored</b></span>"
+          : `<span class='bad'><b>NO, wrong data${r.uncorrectable ? "" : " and no warning"}</b></span>`));
+      }
+      rows.push(row("clock cycles", `${r.cycles} (n + 2t + 4 = ${n + 2 * t + 4} for a word with errors, the circuit always decodes all ${n} symbols)`));
+      return `<table>${rows.join("")}</table>${note || ""}`;
     });
-    const sent = `<div class="small">The data that was sent: ${word(PRESETS.data)}</div>`;
+
+    // text or bytes: the page makes the code word in software (the encoder circuit is on the other page), damages it, the circuit decodes it
+    $("#go").on("click", async () => {
+      const mode = $("#mode").val();
+      const b = bytesFrom(mode, $("#txt").val());
+      if (!b) return;
+      const wrong = Math.max(0, parseInt($("#wrong").val() || "0", 10));
+      const d = toSymbols(b);
+      const sent = swEncode(d.concat(new Array(k - d.length).fill(0))).slice(0, 2 * t + d.length);
+      if (wrong > sent.length) return fail(`Only ${sent.length} symbols are sent, you cannot damage ${wrong}.`);
+      const positions = [...Array(sent.length).keys()].sort(() => Math.random() - 0.5).slice(0, wrong);
+      const received = sent.map((x, i) => (positions.includes(i) ? x ^ (1 + Math.floor(Math.random() * ((1 << m) - 1))) : x));
+      const note = `<div class="small">The page encoded the data in software and sent ${sent.length} symbols (${2 * t} parity + ${d.length} data, the other ${k - d.length} ${k - d.length === 1 ? "zero is" : "zeros are"} not sent). `
+        + `${wrong} symbol(s) damaged${wrong ? " at " + positions.sort((a, c) => a - c).join(", ") : ""}. The code corrects up to ${t}.</div>`;
+      showDecode(received, sent, b, note);
+    });
+    $("#ex").on("click", () => { $("#txt").val(example()); $("#go").click(); });
+
+    // symbols: a word in hex, a full word or a shortened one, and the examples
+    const symbolsWord = () => parseSymbols($("#rx").val(), 2 * t + 1, n);
+    $("#dgo").on("click", () => { const w = symbolsWord(); if (w) showDecode(w, null, null, ""); });
+    const sentFull = `<div class="small">The data that was sent: ${word(PRESETS.data)}</div>`;
     const changed = (e) => `<div class="small">Changed: ` + e.positions.map((p) => `symbol ${p} from ${sym(PRESETS.codeword[p])} to ${sym(e.received[p])}`).join(", ") + `.</div>`;
-    const wrong = (e, extra) => () => { $("#txt").val(word(e.received)); go(e.received, sent + changed(e) + (extra || ""), true); };
-    $("#go").on("click", () => { const w = parseSymbols($("#txt").val(), n); if (w) go(w, "", false); });
-    $("#clean").on("click", () => { $("#txt").val(word(PRESETS.codeword)); go(PRESETS.codeword, sent, true); });
-    $("#one").on("click", wrong(PRESETS.oneError));
-    if (t > 1) $("#tfix").on("click", wrong(PRESETS.tErrors, `<div class="small">${t} wrong ${symbols} is the most RS(${n},${k}) can fix.</div>`));
-    $("#many").on("click", wrong(PRESETS.tooMany,
-      `<div class="small">${t + 1} wrong symbols are more than RS(${n},${k}) can fix, so the decoder either reports it or returns a wrong word.</div>`));
+    const example2 = (id, e, extra) => $(id).on("click", () => { $("#rx").val(word(e.received)); showDecode(e.received, PRESETS.codeword, null, sentFull + changed(e) + (extra || "")); });
+    $("#clean").on("click", () => { $("#rx").val(word(PRESETS.codeword)); showDecode(PRESETS.codeword, PRESETS.codeword, null, sentFull); });
+    example2("#one", PRESETS.oneError);
+    if (t > 1) example2("#tfix", PRESETS.tErrors, `<div class="small">${t} wrong symbols is the most RS(${n},${k}) can fix.</div>`);
+    example2("#many", PRESETS.tooMany, `<div class="small">${t + 1} wrong symbols are more than RS(${n},${k}) can fix, so the decoder either reports it or returns a wrong word.</div>`);
   }
 }
 
 // Runs the examples and writes the results into the page, for `build.py --selftest` (headless browser)
 async function selftest(KIND) {
   const res = {};
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   try {
     if (KIND === "enc") {
       for (const [name, d, cw] of [["a", PRESETS.data, PRESETS.codeword], ["b", PRESETS.data2, PRESETS.codeword2]]) {
         const r = await encode(d);
-        res["enc_" + name] = { got: r.word, expected: cw, valid: r.valid, ok: r.valid && JSON.stringify(r.word) === JSON.stringify(cw) };
+        res["enc_" + name] = { got: r.word, expected: cw, valid: r.valid, ok: r.valid && same(r.word, cw) };
       }
+      // a text, shortened: the circuit gives the same sent word as the example computed by the build script
+      const r = await encodeShort(toSymbols(PRESETS.textBytes));
+      res.enc_text = { got: r.sent, expected: PRESETS.textSent, valid: r.valid, ok: r.valid && same(r.sent, PRESETS.textSent) };
     } else {
       const cases = [["clean", PRESETS.codeword, true], ["one", PRESETS.oneError.received, true]];
       if (PRESETS.t > 1) cases.push(["tfix", PRESETS.tErrors.received, true]);
@@ -163,7 +301,20 @@ async function selftest(KIND) {
       for (const [name, w, mustFix] of cases) {
         const r = await decode(w);
         // more wrong symbols than the code can fix: whatever comes out is only reported
-        res["dec_" + name] = { got: r, ok: mustFix ? r.valid && JSON.stringify(r.data) === JSON.stringify(PRESETS.data) : null };
+        res["dec_" + name] = { got: r, ok: mustFix ? r.valid && same(r.data, PRESETS.data) : null };
+      }
+      // the software encoder of the page gives the same sent word as the build script
+      const d = toSymbols(PRESETS.textBytes);
+      res.sw_encode = { got: swEncode(d.concat(new Array(PRESETS.k - d.length).fill(0))).slice(0, 2 * PRESETS.t + d.length), ok: null };
+      res.sw_encode.ok = same(res.sw_encode.got, PRESETS.textSent);
+      // the text, shortened: clean, one wrong symbol, t wrong symbols, and too many
+      const textCases = [["clean", PRESETS.textSent, true], ["one", PRESETS.textOne.received, true]];
+      if (PRESETS.t > 1) textCases.push(["tfix", PRESETS.textT.received, true]);
+      textCases.push(["many", PRESETS.textMany.received, false]);
+      for (const [name, w, mustFix] of textCases) {
+        const r = await decode(w);
+        res["text_" + name] = { got: r, text: asText(toBytes(r.data).slice(0, PRESETS.textBytes.length)),
+          ok: mustFix ? r.valid && !r.uncorrectable && same(toBytes(r.data).slice(0, PRESETS.textBytes.length), PRESETS.textBytes) : null };
       }
     }
   } catch (e) { res.error = String(e); }

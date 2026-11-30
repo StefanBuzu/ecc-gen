@@ -5,6 +5,7 @@
 <title>{{TITLE}}</title>
 <script defer src="lib/main.js"></script>
 <script defer src="rs.js"></script>
+<script defer src="info.js"></script>
 <style>
 body { font-family: Arial, sans-serif; margin: 10px; background: #fff; color: #14213D; }
 h2 { margin: 2px 0 6px; font-size: 20px; }
@@ -19,6 +20,13 @@ h2 { margin: 2px 0 6px; font-size: 20px; }
 .ok { color: #1E8449; }
 .bad { color: #C0392B; }
 #note { font-size: 13px; color: #4D566A; margin: 2px 0; }
+#info { margin: 8px 0; padding: 6px 10px; background: #F7F8FA; border: 1px solid #E0E1DF; border-radius: 6px; }
+#info summary { cursor: pointer; font-size: 15px; }
+.infogrid { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 6px 0; }
+.infogrid table { border-collapse: collapse; font-size: 14px; }
+.infogrid th { text-align: left; color: #14213D; border-bottom: 1px solid #C8CCD4; padding: 2px 0; }
+.infogrid td { padding: 1px 14px 1px 0; vertical-align: top; }
+.chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 8px; background: #E8ECF3; border-radius: 10px; font-size: 13px; }
 /* DigitalJS makes #paper itself the drawing and sets its size, so the scrollbars and the resize handle are on the frame around it */
 #frame { border: 1px solid #ccc; overflow: auto; height: 55vh; min-height: 300px; max-width: 100%; resize: both; }
 </style>
@@ -29,6 +37,7 @@ h2 { margin: 2px 0 6px; font-size: 20px; }
 <div id="result">The result of the simulation shows up here.</div>
 <div id="note">The circuit below is the generated hardware. Drag the bottom-right corner of the box to resize it, scroll it if the drawing is bigger. The buttons drive its
 ports (clock, reset, ready and valid) for you, the port panel at the bottom shows the real signals.</div>
+<details id="info" open><summary><b>Circuit information</b></summary><div id="infobody">loading...</div></details>
 <div id="frame"><div id="paper"></div></div>
 <div id="iopanel"></div>
 <script>
@@ -43,6 +52,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const query = new URLSearchParams(location.search);
   if (KIND === "plain") {
     $("#bar, #result").hide();
+    showInfo(json, circuit, KIND);
     $("#note").text("The generated circuit. Drag the bottom-right corner of the box to resize it, scroll it if the drawing is bigger. Set the inputs in the port panel at the bottom.");
     return;
   }
@@ -53,6 +63,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.head.appendChild(s);
   });
   await new Promise((r) => setTimeout(r, 300));
+  showInfo(json, circuit, KIND);
   setupUi(KIND);
   if (query.get("auto")) $("#" + query.get("auto")).click(); // clicks a button, used for screenshots
   if (query.has("selftest")) selftest(KIND);

@@ -22,6 +22,7 @@ code words. Tens of thousands of elements (RS(255,239)) convert quickly, but a b
 """
 import argparse
 import concurrent.futures
+import csv
 import functools
 import html
 import http.server
@@ -97,12 +98,18 @@ class Code:
 
     def damaged(self, word, count):
         """count wrong symbols, spread over the word, with values that are not zero"""
-        positions = [(self.n * (j + 1)) // (count + 1) for j in range(count)]
+        positions = [(len(word) * (j + 1)) // (count + 1) for j in range(count)]
         assert len(set(positions)) == count
         out = list(word)
         for j, p in enumerate(positions):
             out[p] ^= (j * 5 + 3) % (self.size - 1) + 1
         return {"received": out, "positions": positions}
+
+    def pack(self, data):
+        """bytes -> symbols of m bits, bits from the high end, the last symbol is padded with zero bits"""
+        bits = [(b >> i) & 1 for b in data for i in range(7, -1, -1)]
+        bits += [0] * (-len(bits) % self.m)
+        return [int("".join(map(str, bits[i:i + self.m])), 2) for i in range(0, len(bits), self.m)]
 
     def presets(self):
         data = [(7 * i + 3) % self.size for i in range(self.k)]
@@ -113,7 +120,36 @@ class Code:
         out = {"m": self.m, "t": self.t, "n": self.n, "k": self.k, "data": data, "codeword": cw, "data2": data2, "codeword2": cw2,
                "oneError": self.damaged(cw, 1), "tooMany": self.damaged(cw, self.t + 1)}
         out["tErrors"] = self.damaged(cw, self.t) if self.t > 1 else None
+
+        # a text, as bytes, in a shortened word: only the parity and the data symbols that are used are sent.
+        # The text is the longest start of "agile hardware design" that fits into the data symbols of the code.
+        text = "agile hardware design"[: self.k * self.m // 8]
+        text_bytes = list(text.encode())
+        data_symbols = self.pack(text_bytes)
+        sent = self.encode(data_symbols + [0] * (self.k - len(data_symbols)))[: 2 * self.t + len(data_symbols)]
+        out.update({"text": text, "textBytes": text_bytes, "textSent": sent,
+                    "textOne": self.damaged(sent, 1), "textT": self.damaged(sent, self.t) if self.t > 1 else None,
+                    "textMany": self.damaged(sent, self.t + 1)})
+
+        out["synth"] = synthesis_numbers(f"RS({self.n},{self.k})")
+
+        # the field, for the small software encoder of the decoder page
+        out.update({"exp": self.exp, "log": self.log, "generator": self.generator})
         return out
+
+
+def synthesis_numbers(code_name):
+    """LUT4, flip-flops, Fmax and LUT6 of the encoder and the decoder from results/resources_rs.csv (scripts/synth_rs.py), or None"""
+    csv_file = ROOT / "results" / "resources_rs.csv"
+    if not csv_file.exists():
+        return None
+    found = {}
+    with csv_file.open(newline="") as f:
+        for row in csv.DictReader(f):
+            if row["code"] == code_name:
+                found[row["module"]] = {"lut4": int(row["ice40_lut4"]), "ff": int(row["ice40_ff"]), "lut6": int(row["xc7_lut"]),
+                                        "fmax": float(row["ice40_fmax_mhz"]) if row["ice40_fmax_mhz"] else None}
+    return found or None
 
 
 # ---- tools ----
@@ -174,6 +210,7 @@ def build(codes, plain):
     OUT.mkdir(parents=True, exist_ok=True)
     install_library()
     shutil.copy(HERE / "rs.js", OUT / "rs.js")
+    shutil.copy(HERE / "info.js", OUT / "info.js")
     jobs = []  # (verilog, json, page, title, kind, data file)
     for m, t in codes:
         code = Code(m, t)

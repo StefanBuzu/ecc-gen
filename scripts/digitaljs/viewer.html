@@ -75,6 +75,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   await new Promise((r) => setTimeout(r, 300));
   showInfo(json, circuit, KIND);
   setupUi(KIND);
+  // for screenshots and tests: ?mode=received|text|bytes|symbols  ?rx=<a word in hex>  ?wrong=<number of wrong symbols>  ?auto=<id of a button to click>
+  if (query.get("mode")) $("#mode").val(query.get("mode")).trigger("change");
+  if (query.get("rx")) $("#rx").val(query.get("rx"));
+  if (query.get("wrong") !== null) $("#wrong").val(query.get("wrong"));
   if (query.get("auto")) $("#" + query.get("auto")).click(); // clicks a button, used for screenshots
   if (query.has("selftest")) selftest(KIND);
 });

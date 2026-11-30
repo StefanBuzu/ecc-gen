@@ -201,6 +201,26 @@ mem.io.rdData                                 // DecodedWord: data, corrected, u
 - `sbt "runMain ecc.EccMemoryGen 64 32"` writes the SEC and the SECDED memory for
   64 words of 32 bits to `generated/memory/`.
 
+### Error injection
+
+To see the code at work, the memory can flip bits on purpose. With `injectEn`
+high, the bits set in `injectMask` are flipped in the **stored code word** at
+`injectAddr` (the mask has one bit per bit of the code word, bit 0 is position 1,
+and for SECDED the top bit is the overall parity bit):
+
+```scala
+mem.io.injectEn := true.B
+mem.io.injectAddr := 3.U
+mem.io.injectMask := "b0000_0000_0100".U   // flip bit 2 of the code word at address 3
+```
+
+On the next read of that address the decoder reports `corrected` with the data
+repaired. Two flipped bits give `uncorrectable` with SECDED. A normal write has
+priority: while `wrEn` is high **no injection happens in that cycle, not even at
+another address**. A later write replaces a damaged word with a fresh code word.
+Reading does not repair the stored word, so errors injected one after the other
+add up.
+
 ## Reed-Solomon
 
 A Hamming code corrects one flipped bit. Real memories and links also lose several
@@ -512,7 +532,7 @@ board and a program for the computer that uses the serial port.
 | [rs/RsSerialShell.scala](src/main/scala/ecc/rs/RsSerialShell.scala), [rs/RsSynthGen.scala](src/main/scala/ecc/rs/RsSynthGen.scala) | Few-pin wrappers and Verilog generators for the synthesis runs |
 | [ReedSolomonModel.scala](src/test/scala/ecc/rs/ReedSolomonModel.scala) | Software model of the Reed-Solomon code, the reference of all tests |
 | [rs/RsTerminal.scala](src/test/scala/ecc/rs/RsTerminal.scala), [rs/RsDemo.scala](src/test/scala/ecc/rs/RsDemo.scala), [rs/RsUartHost.scala](src/test/scala/ecc/rs/RsUartHost.scala) | The demo programs: terminal session, burst demo, text over the serial line |
-| [scripts/](scripts) | Synthesis scripts (`synth.py`, `synth_rs.py`, `synth_fmax.py`), the terminal launcher, the Z3 wrapper, the circuit viewer in `digitaljs/` |
+| [scripts/](scripts) | Synthesis scripts (`synth.py`, `synth_rs.py`, `synth_fmax.py`), `chart.py` (draws `docs/resources.svg`), the terminal launcher, the Z3 wrapper, the circuit viewer in `digitaljs/` |
 | [demos/](demos) | Bat files that start the demos |
 | [results/](results) | The measured numbers as CSV: resources, Fmax, formal proofs |
 | [docs/demo_runs/](docs/demo_runs) | Saved runs of the demos |
@@ -545,6 +565,8 @@ measurement they are placed between two register stages (`EncoderSynth`,
 | 64 | encoder | 77 | 88 | +14 % | 206 | 163 | 60 | 59 |
 | 64 | decoder | 161 | 192 | +19 % | 117 | 118 | 139 | 151 |
 
+![Hardware used and speed, SEC vs SECDED](docs/resources.svg)
+
 What the numbers say:
 
 - The **decoder is two to four times as big as the encoder**: it computes the
@@ -565,6 +587,7 @@ To measure it yourself (needs `pip install yowasp-yosys yowasp-nextpnr-ice40`):
 ```
 sbt "runMain ecc.SynthGen"     # Verilog for SEC and SECDED to generated/synth
 python scripts/synth.py        # writes results/resources.csv and prints this table
+python scripts/chart.py        # draws docs/resources.svg from the csv file
 ```
 
 ## Testing
@@ -620,6 +643,9 @@ python scripts/synth.py        # writes results/resources.csv and prints this ta
   RS(31,25) over a damaged channel.
 - **The viewer**: `python scripts/digitaljs/build.py --code M,T --selftest` runs the examples of a code in a headless Chrome or Edge and
   compares the circuit with code words that the script computes itself.
+- The **ECC memory** is co-simulated (`EccMemoryRandomTest`): 400 cycles of
+  random writes, injections and reads, each read compared with a software memory
+  built on the model. Errors pile up, so words with several flips are covered too.
 - Tests run automatically on every push with GitHub Actions
   ([ci.yml](.github/workflows/ci.yml)).
 

@@ -51,7 +51,7 @@ ports (clock, reset, ready and valid) for you, the port panel at the bottom show
 <div id="iopanel"></div>
 <script>
 const KIND = "{{KIND}}";
-const BIG = 2000; // elements: a bigger circuit is drawn only when you press the button, the drawing blocks the page for minutes
+const BIG = 300; // elements: a bigger circuit is drawn only when you press the button. Drawing blocks the browser: RS(15,11) takes minutes in headless Chrome, its simulation takes about 2 seconds
 const pause = (ms) => new Promise((r) => setTimeout(r, ms)); // lets the browser paint a message before the next heavy step
 document.addEventListener("DOMContentLoaded", async () => {
   const query = new URLSearchParams(location.search);

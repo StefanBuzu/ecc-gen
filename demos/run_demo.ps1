@@ -50,7 +50,7 @@ switch ($Demo) {
         Need "sbt" "Install sbt (and JDK 17) first, see the README."
         Need "python" "Install Python 3 and run: pip install yowasp-yosys"
         Need "node" "Install Node.js, it is used to convert the circuits for DigitalJS."
-        $codes = @("3,1", "4,2", "5,3", "6,4", "8,8")   # RS(7,5), RS(15,11), RS(31,25), RS(63,55), RS(255,239)
+        $codes = @("3,1", "4,2", "5,3", "6,4")   # RS(7,5), RS(15,11), RS(31,25), RS(63,55). RS(255,239) is terminal only: its circuit is too big to draw in a browser
         $args2 = @()
         foreach ($c in $codes) {
             $i = CodeName $c

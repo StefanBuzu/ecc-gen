@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 890 370" width="890" height="370" font-family="Arial, Helvetica, sans-serif">
+<rect width="890" height="370" fill="#ffffff"/>
+<text x="445.0" y="24" font-size="17" font-weight="bold" text-anchor="middle" fill="#1a1a1a">Formal proofs with Z3: how long they took</text>
+<g transform="translate(10,34)">
+<text x="60" y="20" font-size="15" font-weight="bold" fill="#1a1a1a">Associativity of the multiplier</text>
+<text x="415" y="20" font-size="11" text-anchor="end" fill="#555">seconds, log scale</text>
+<line x1="60" y1="218.0" x2="415" y2="218.0" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="222.0" font-size="11" text-anchor="end" fill="#1a1a1a">0.1</text>
+<line x1="60" y1="183.2" x2="415" y2="183.2" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="187.2" font-size="11" text-anchor="end" fill="#1a1a1a">1</text>
+<line x1="60" y1="148.4" x2="415" y2="148.4" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="152.4" font-size="11" text-anchor="end" fill="#1a1a1a">10</text>
+<line x1="60" y1="113.6" x2="415" y2="113.6" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="117.6" font-size="11" text-anchor="end" fill="#1a1a1a">100</text>
+<line x1="60" y1="78.8" x2="415" y2="78.8" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="82.8" font-size="11" text-anchor="end" fill="#1a1a1a">1,000</text>
+<line x1="60" y1="44.0" x2="415" y2="44.0" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="48.0" font-size="11" text-anchor="end" fill="#1a1a1a">10,000</text>
+<rect x="64.1" y="197.0" width="40.6" height="21.0" fill="#2f6db5"/>
+<text x="84.4" y="193.0" font-size="9" text-anchor="middle" fill="#1a1a1a">0.4</text>
+<text x="85.4" y="234" font-size="11" text-anchor="middle" fill="#1a1a1a">GF(2^2)</text>
+<rect x="114.8" y="168.2" width="40.6" height="49.8" fill="#2f6db5"/>
+<text x="135.1" y="164.2" font-size="9" text-anchor="middle" fill="#1a1a1a">2.7</text>
+<text x="136.1" y="234" font-size="11" text-anchor="middle" fill="#1a1a1a">GF(2^3)</text>
+<rect x="165.5" y="160.1" width="40.6" height="57.9" fill="#2f6db5"/>
+<text x="185.8" y="156.1" font-size="9" text-anchor="middle" fill="#1a1a1a">4.6</text>
+<text x="186.8" y="234" font-size="11" text-anchor="middle" fill="#1a1a1a">GF(2^4)</text>
+<rect x="216.2" y="136.9" width="40.6" height="81.1" fill="#2f6db5"/>
+<text x="236.5" y="132.9" font-size="9" text-anchor="middle" fill="#1a1a1a">21</text>
+<text x="237.5" y="234" font-size="11" text-anchor="middle" fill="#1a1a1a">GF(2^5)</text>
+<rect x="266.9" y="100.0" width="40.6" height="118.0" fill="#2f6db5"/>
+<text x="287.2" y="96.0" font-size="9" text-anchor="middle" fill="#1a1a1a">246</text>
+<text x="288.2" y="234" font-size="11" text-anchor="middle" fill="#1a1a1a">GF(2^6)</text>
+<rect x="317.6" y="51.4" width="40.6" height="166.6" fill="#2f6db5"/>
+<text x="337.9" y="47.4" font-size="9" text-anchor="middle" fill="#1a1a1a">6,146</text>
+<text x="338.9" y="234" font-size="11" text-anchor="middle" fill="#1a1a1a">GF(2^7)</text>
+<text x="389.6" y="214" font-size="9" text-anchor="middle" fill="#a65200">n/f</text>
+<text x="389.6" y="234" font-size="11" text-anchor="middle" fill="#1a1a1a">GF(2^8)</text>
+<line x1="60" y1="218" x2="415" y2="218" stroke="#1a1a1a" stroke-width="1"/>
+</g>
+<g transform="translate(450,34)">
+<text x="60" y="20" font-size="15" font-weight="bold" fill="#1a1a1a">Encoders and a decoder</text>
+<text x="415" y="20" font-size="11" text-anchor="end" fill="#555">seconds, log scale</text>
+<line x1="60" y1="218.0" x2="415" y2="218.0" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="222.0" font-size="11" text-anchor="end" fill="#1a1a1a">1</text>
+<line x1="60" y1="183.2" x2="415" y2="183.2" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="187.2" font-size="11" text-anchor="end" fill="#1a1a1a">10</text>
+<line x1="60" y1="148.4" x2="415" y2="148.4" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="152.4" font-size="11" text-anchor="end" fill="#1a1a1a">100</text>
+<line x1="60" y1="113.6" x2="415" y2="113.6" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="117.6" font-size="11" text-anchor="end" fill="#1a1a1a">1,000</text>
+<line x1="60" y1="78.8" x2="415" y2="78.8" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="82.8" font-size="11" text-anchor="end" fill="#1a1a1a">10,000</text>
+<line x1="60" y1="44.0" x2="415" y2="44.0" stroke="#d0d0d0" stroke-width="1"/>
+<text x="54" y="48.0" font-size="11" text-anchor="end" fill="#1a1a1a">100,000</text>
+<rect x="69.5" y="200.0" width="97.4" height="18.0" fill="#e07b20"/>
+<text x="118.2" y="196.0" font-size="9" text-anchor="middle" fill="#1a1a1a">3.3</text>
+<text x="119.2" y="234" font-size="11" text-anchor="middle" fill="#1a1a1a">encoder RS(7,3)</text>
+<rect x="187.8" y="177.6" width="97.4" height="40.4" fill="#e07b20"/>
+<text x="236.5" y="173.6" font-size="9" text-anchor="middle" fill="#1a1a1a">14</text>
+<text x="237.5" y="234" font-size="11" text-anchor="middle" fill="#1a1a1a">encoder RS(7,5)</text>
+<rect x="306.1" y="72.2" width="97.4" height="145.8" fill="#e07b20"/>
+<text x="354.8" y="68.2" font-size="9" text-anchor="middle" fill="#1a1a1a">15,517</text>
+<text x="355.8" y="234" font-size="11" text-anchor="middle" fill="#1a1a1a">decoder RS(7,3)</text>
+<line x1="60" y1="218" x2="415" y2="218" stroke="#1a1a1a" stroke-width="1"/>
+</g>
+<rect x="20" y="330" width="13" height="13" fill="#2f6db5"/>
+<text x="39" y="341" font-size="12" fill="#1a1a1a">proof time in seconds (log scale)</text>
+<text x="20" y="360" font-size="10.5" fill="#555">The time grows steeply with m and with the size of the circuit. n/f = no answer from Z3 yet (GF(2^8) associativity).</text>
+</svg>

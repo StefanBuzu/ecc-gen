@@ -230,7 +230,13 @@ def build(codes, plain):
     # the circuits are independent of each other, so they are converted in parallel
     def one(job):
         verilog, json_name, page, title, kind, data = job
-        convert(node, yosys, verilog, OUT / json_name)
+        target = OUT / json_name
+        # a circuit that was converted after its Verilog (and this script) changed is not converted again
+        fresh = target.exists() and target.stat().st_mtime >= max(verilog.stat().st_mtime, (HERE / "convert.cjs").stat().st_mtime)
+        if fresh:
+            print(f"up to date: {json_name}", flush=True)
+        else:
+            convert(node, yosys, verilog, target)
         write_page(page, title, kind, json_name, data)
         return page
 
